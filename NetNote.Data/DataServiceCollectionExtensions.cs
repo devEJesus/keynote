@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using NetNote.Core.Abstractions;
+using NetNote.Data.Migrations;
 using NetNote.Data.Repositories;
 using NetNote.Data.TypeHandlers;
 
@@ -15,6 +16,7 @@ public static class DataServiceCollectionExtensions
         // Must run before the first query.
         DapperTypeHandlers.Register();
 
+        services.AddSingleton<MigrationRunner>();
         services.AddSingleton<ISqliteConnectionFactory>(new SqliteConnectionFactory(databasePath));
 
         // Repositories hold no state (they open a connection per call),

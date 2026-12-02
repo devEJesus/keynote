@@ -26,13 +26,62 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
         return page;
     }
 
-    private static string NormalizeTitle(string title) => string.IsNullOrWhiteSpace(title) ? "Undefined" : title.Trim();
-    public Task<Page?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    /// <summary>Non-deleted children of a page, ordered by sort key. Null = top-level pages.</summary>
+    public Task<IReadOnlyList<Page>> GetChildrenAsync(Guid? parentId, CancellationToken ct = default) =>
+        pages.GetChildrenAsync(parentId, ct);
+
+    /// <summary>True if the page has at least one non-deleted child.</summary>
+    public async Task<bool> HasChildrenAsync(Guid pageId, CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        // Loads the children just to count them; a dedicated EXISTS query in the repository would be cheaper
+        var children = await pages.GetChildrenAsync(pageId, ct);
+        return children.Count > 0;
     }
 
-    public Task<IReadOnlyList<Page>> GetChildrenAsync(Guid? parentId, CancellationToken ct = default)
+    /// <summary>Renames a page and returns the saved version (with the normalized title).</summary>
+    public async Task<Page> RenameAsync(Guid id, string? title, CancellationToken ct = default)
+    {
+        var page = await GetExistingAsync(id, ct);
+
+        var renamed = page with
+        {
+            Title = NormalizeTitle(title),
+            UpdatedAt = clock.UtcNow,
+            DeviceId = device.Id
+        };
+
+        await pages.UpdateAsync(renamed, ct);
+        return renamed;
+    }
+
+    /// <summary>Soft-deletes a page (sets DeletedAt). Its children are left as they are.</summary>
+    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        var page = await GetExistingAsync(id, ct);
+        var now = clock.UtcNow;
+
+        var deleted = page with
+        {
+            DeletedAt = now,
+            UpdatedAt = now,
+            DeviceId = device.Id
+        };
+
+        await pages.UpdateAsync(deleted, ct);
+    }
+
+    private async Task<Page> GetExistingAsync(Guid id, CancellationToken ct)
+    {
+        var page = await pages.GetByIdAsync(id, ct);
+        if (page is null || page.IsDeleted)
+            throw new InvalidOperationException($"Page {id} does not exist.");
+
+        return page;
+    }
+
+    private static string NormalizeTitle(string? title) => string.IsNullOrWhiteSpace(title) ? "Undefined" : title.Trim();
+
+    public Task<Page?> GetByIdAsync(Guid id, CancellationToken ct = default)
     {
         throw new NotImplementedException();
     }

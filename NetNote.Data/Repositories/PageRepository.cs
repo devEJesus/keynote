@@ -13,8 +13,8 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
     // Aliases match the Page record's constructor parameters (same names, same order)
     private const string SelectColumns = """
         id AS Id, parent_id AS ParentId, title AS Title, sort_key AS SortKey,
-        created_at AS CreatedAt, updated_at AS UpdatedAt,
-        deleted_at AS DeletedAt, device_id AS DeviceId
+        device_id AS DeviceId, created_at AS CreatedAt, updated_at AS UpdatedAt,
+        deleted_at AS DeletedAt
         """;
 
     // ---------- Reads ----------

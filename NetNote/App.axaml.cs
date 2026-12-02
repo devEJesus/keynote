@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NetNote.Core.Abstractions;
 using NetNote.Core.Services;
 using NetNote.Data;
+using NetNote.Data.Migrations;
 using NetNote.Dialogs;
 using NetNote.Services;
 using NetNote.ViewModels;
@@ -42,8 +43,8 @@ public partial class App : Application
 
         // Bring the database schema up to date before any screen reads from it.
         // Task.Run avoids blocking the UI thread's sync context (no deadlock risk).
-        // var migrations = Services.GetRequiredService<MigrationRunner>();
-        // Task.Run(() => migrations.RunAsync()).GetAwaiter().GetResult();
+        var migrations = Services.GetRequiredService<MigrationRunner>();
+        Task.Run(() => migrations.RunAsync()).GetAwaiter().GetResult();
 
         // Errors from commands (e.g. a failed database call) end up here instead of crashing the app
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;
