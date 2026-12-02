@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NetNote.Core.Abstractions;
 using NetNote.Core.Services;
 using NetNote.Data;
+using NetNote.Dialogs;
 using NetNote.Services;
 using NetNote.ViewModels;
 using NetNote.Views;
@@ -31,6 +32,7 @@ public partial class App : Application
         services.AddSingleton<IClock, SystemClock>();          // your implementations (in the app)
         services.AddSingleton<IDeviceInfo, LocalDeviceInfo>();
         services.AddSingleton<PageService>();
+        services.AddSingleton<IDialogService, DialogService>();
         services.AddTransient<SidebarViewModel>();
         services.AddTransient<MainViewModel>();
 

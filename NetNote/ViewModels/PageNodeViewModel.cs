@@ -18,7 +18,8 @@ public partial class PageNodeViewModel : ViewModelBase
     private Task? _loadChildrenTask;
 
     public Guid Id { get; }
-    public Guid? ParentId { get; }
+    /// <summary>The parent node in the tree; null for top-level pages.</summary>
+    public PageNodeViewModel? Parent { get; }
     public bool IsPlaceholder { get; }
 
     [ObservableProperty] public partial string Title { get; set; }
@@ -32,11 +33,11 @@ public partial class PageNodeViewModel : ViewModelBase
 
     public ObservableCollection<PageNodeViewModel> Children { get; } = [];
 
-    public PageNodeViewModel(PageService pages, Page page, bool hasChildren)
+    public PageNodeViewModel(PageService pages, Page page, PageNodeViewModel? parent, bool hasChildren)
     {
         _pages = pages;
         Id = page.Id;
-        ParentId = page.ParentId;
+        Parent = parent;
         Title = page.Title;
 
         // The TreeView only shows an expand arrow when a node has children.
@@ -112,7 +113,7 @@ public partial class PageNodeViewModel : ViewModelBase
         if (node is null)
         {
             // New pages get the last sort key, so they go at the end
-            node = new PageNodeViewModel(_pages!, page, hasChildren: false);
+            node = new PageNodeViewModel(_pages!, page, parent: this, hasChildren: false);
             Children.Add(node);
         }
 
@@ -126,7 +127,7 @@ public partial class PageNodeViewModel : ViewModelBase
     {
         try
         {
-            var children = await LoadNodesAsync(_pages!, Id);
+            var children = await LoadNodesAsync(_pages!, parent: this);
 
             Children.Clear();
             foreach (var child in children)
@@ -139,14 +140,14 @@ public partial class PageNodeViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Loads the pages under <paramref name="parentId"/> (null = top level) as tree nodes.</summary>
-    internal static async Task<IReadOnlyList<PageNodeViewModel>> LoadNodesAsync(PageService pages, Guid? parentId)
+    /// <summary>Loads the pages under <paramref name="parent"/> (null = top level) as tree nodes.</summary>
+    internal static async Task<IReadOnlyList<PageNodeViewModel>> LoadNodesAsync(PageService pages, PageNodeViewModel? parent)
     {
         // Microsoft.Data.Sqlite's async methods actually run synchronously,
         // so the database work is moved to a background thread to keep the UI responsive.
         var rows = await Task.Run(async () =>
         {
-            var children = await pages.GetChildrenAsync(parentId);
+            var children = await pages.GetChildrenAsync(parent?.Id);
 
             var result = new List<(Page Page, bool HasChildren)>(children.Count);
             foreach (var page in children)
@@ -156,6 +157,6 @@ public partial class PageNodeViewModel : ViewModelBase
         });
 
         // Back on the UI thread here: 'await' resumes where it started
-        return rows.Select(row => new PageNodeViewModel(pages, row.Page, row.HasChildren)).ToList();
+        return rows.Select(row => new PageNodeViewModel(pages, row.Page, parent, row.HasChildren)).ToList();
     }
 }

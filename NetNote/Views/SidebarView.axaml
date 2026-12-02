@@ -31,6 +31,7 @@
 
             <TreeView.KeyBindings>
                 <KeyBinding Gesture="F2" Command="{Binding RenamePageCommand}" />
+                <KeyBinding Gesture="Delete" Command="{Binding DeletePageCommand}" />
             </TreeView.KeyBindings>
 
             <!-- Right-click menu. Its DataContext is the SidebarViewModel (inherited from the TreeView),
@@ -41,6 +42,7 @@
                     <MenuItem Header="New subpage" Command="{Binding CreateSubpageCommand}" />
                     <Separator />
                     <MenuItem Header="Rename" InputGesture="F2" Command="{Binding RenamePageCommand}" />
+                    <MenuItem Header="Delete" InputGesture="Delete" Command="{Binding DeletePageCommand}" />
                 </ContextMenu>
             </TreeView.ContextMenu>
 
