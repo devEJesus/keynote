@@ -12,8 +12,12 @@
         Width="1000" Height="650"
         MinWidth="600" MinHeight="400">
 
-    <!-- Two columns: fixed-width sidebar, content takes the rest -->
-    <Grid ColumnDefinitions="260,*">
+    <!-- Two columns: resizable sidebar (within limits), content takes the rest -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="260" MinWidth="180" MaxWidth="480" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
         <!-- Sidebar -->
         <Border Grid.Column="0"
@@ -22,6 +26,14 @@
                 BorderThickness="0,0,1,0">
             <views:SidebarView DataContext="{Binding Sidebar}" />
         </Border>
+
+        <!-- Drag handle for the sidebar width. It sits invisibly on top of the sidebar's right edge
+             (declared after the Border, so it's drawn above it) and resizes the column it's in. -->
+        <GridSplitter Grid.Column="0"
+                      HorizontalAlignment="Right"
+                      Width="5"
+                      ResizeDirection="Columns"
+                      Background="Transparent" />
 
         <!-- Content area -->
         <Panel Grid.Column="1"
