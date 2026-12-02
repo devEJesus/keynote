@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NetNote.ViewModels"
+        x:Class="NetNote.Views.ConfirmDialog"
+        x:DataType="vm:ConfirmDialogViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="{Binding Title}"
+        Width="380"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+    <StackPanel Margin="24" Spacing="20">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <!-- IsCancel: Esc presses this button. In a confirmation the confirm button is not
+                 IsDefault, so pressing Enter by accident doesn't confirm a destructive action.
+                 In a message box (no Cancel) Enter just closes it. -->
+            <Button Content="Cancel"
+                    IsCancel="True"
+                    IsVisible="{Binding CanCancel}"
+                    Click="OnCancelClick" />
+            <Button Content="{Binding ConfirmText}"
+                    IsDefault="{Binding !CanCancel}"
+                    Click="OnConfirmClick" />
+        </StackPanel>
+    </StackPanel>
+
+</Window>

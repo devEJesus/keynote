@@ -1,8 +1,10 @@
-using CommunityToolkit.Mvvm.ComponentModel;
-
 namespace NetNote.ViewModels;
 
-public partial class MainViewModel : ViewModelBase
+/// <summary>
+/// ViewModel for the main window. Owns the sidebar; the content area
+/// shows the sidebar's selected page.
+/// </summary>
+public partial class MainViewModel(SidebarViewModel sidebar) : ViewModelBase
 {
-    [ObservableProperty] public partial string Greeting { get; set; } = "Welcome to Avalonia!";
+    public SidebarViewModel Sidebar { get; } = sidebar;
 }
