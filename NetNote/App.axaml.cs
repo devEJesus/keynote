@@ -31,6 +31,7 @@ public partial class App : Application
         services.AddSingleton<IClock, SystemClock>();          // your implementations (in the app)
         services.AddSingleton<IDeviceInfo, LocalDeviceInfo>();
         services.AddSingleton<PageService>();
+        services.AddTransient<SidebarViewModel>();
         services.AddTransient<MainViewModel>();
 
         Services = services.BuildServiceProvider();
@@ -43,10 +44,11 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             // keep the template's DisableAvaloniaDataAnnotationValidation() call here if it has one
-            desktop.MainWindow = new MainWindow
-            {
-                DataContext = Services.GetRequiredService<MainViewModel>()
-            };
+            var mainViewModel = Services.GetRequiredService<MainViewModel>();
+            desktop.MainWindow = new MainWindow { DataContext = mainViewModel };
+
+            // Start loading the page tree; the window shows immediately and fills in when ready
+            mainViewModel.Sidebar.LoadCommand.Execute(null);
         }
 
         base.OnFrameworkInitializationCompleted();

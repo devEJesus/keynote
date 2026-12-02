@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetNote.ViewModels"
+             xmlns:behaviors="using:NetNote.Views.Behaviors"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="260" d:DesignHeight="600"
+             x:Class="NetNote.Views.SidebarView"
+             x:DataType="vm:SidebarViewModel">
+
+    <DockPanel>
+        <!-- Header: title + new page button -->
+        <DockPanel DockPanel.Dock="Top" Margin="16,12,8,8">
+            <Button DockPanel.Dock="Right"
+                    Content="+"
+                    Command="{Binding CreatePageCommand}"
+                    ToolTip.Tip="New page"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Padding="8,2"
+                    FontSize="16" />
+            <TextBlock Text="Pages"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        </DockPanel>
+
+        <TreeView ItemsSource="{Binding RootPages}"
+                  SelectedItem="{Binding SelectedPage, Mode=TwoWay}"
+                  Margin="4,0">
+
+            <TreeView.KeyBindings>
+                <KeyBinding Gesture="F2" Command="{Binding RenamePageCommand}" />
+            </TreeView.KeyBindings>
+
+            <!-- Right-click menu. Its DataContext is the SidebarViewModel (inherited from the TreeView),
+                 and right-clicking a page selects it first, so the actions apply to that page. -->
+            <TreeView.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="New page" Command="{Binding CreatePageCommand}" />
+                    <MenuItem Header="New subpage" Command="{Binding CreateSubpageCommand}" />
+                    <Separator />
+                    <MenuItem Header="Rename" InputGesture="F2" Command="{Binding RenamePageCommand}" />
+                </ContextMenu>
+            </TreeView.ContextMenu>
+
+            <TreeView.Styles>
+                <!-- Each TreeViewItem's DataContext is a PageNodeViewModel:
+                     keep its expanded state in sync with the ViewModel -->
+                <Style Selector="TreeViewItem" x:DataType="vm:PageNodeViewModel">
+                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                </Style>
+            </TreeView.Styles>
+
+            <TreeView.ItemTemplate>
+                <!-- How to draw one node, and where to find its children -->
+                <TreeDataTemplate DataType="vm:PageNodeViewModel"
+                                  ItemsSource="{Binding Children}">
+                    <Panel>
+                        <!-- Normal mode -->
+                        <TextBlock Text="{Binding Title}"
+                                   IsVisible="{Binding !IsEditing}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+
+                        <!-- Rename mode: Enter saves, Esc cancels, clicking elsewhere saves -->
+                        <TextBox Text="{Binding EditTitle, Mode=TwoWay}"
+                                 IsVisible="{Binding IsEditing}"
+                                 behaviors:InlineEdit.IsActive="{Binding IsEditing}"
+                                 behaviors:InlineEdit.CommitCommand="{Binding CommitRenameCommand}"
+                                 MinHeight="0"
+                                 Padding="4,1">
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{Binding CommitRenameCommand}" />
+                                <KeyBinding Gesture="Escape" Command="{Binding CancelRenameCommand}" />
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                    </Panel>
+                </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+    </DockPanel>
+
+</UserControl>
