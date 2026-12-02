@@ -8,4 +8,7 @@ public interface IDialogService
 {
     /// <summary>Shows a confirmation dialog. True if the user confirmed; false if they cancelled or closed it.</summary>
     Task<bool> ConfirmAsync(string title, string message, string confirmText);
+
+    /// <summary>Shows an error message with a single OK button.</summary>
+    Task ShowErrorAsync(string title, string message);
 }

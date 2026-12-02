@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using NetNote.Core.Abstractions;
 using NetNote.Core.Services;
@@ -43,6 +45,9 @@ public partial class App : Application
         // var migrations = Services.GetRequiredService<MigrationRunner>();
         // Task.Run(() => migrations.RunAsync()).GetAwaiter().GetResult();
 
+        // Errors from commands (e.g. a failed database call) end up here instead of crashing the app
+        Dispatcher.UIThread.UnhandledException += OnUnhandledException;
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             // keep the template's DisableAvaloniaDataAnnotationValidation() call here if it has one
@@ -54,5 +59,16 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private void OnUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        // Safe to keep running: ViewModels only change their state after a service call succeeds,
+        // so a failed call leaves the UI as it was.
+        e.Handled = true;
+        Trace.WriteLine(e.Exception);
+
+        _ = Services.GetRequiredService<IDialogService>()
+            .ShowErrorAsync("Something went wrong", e.Exception.Message);
     }
 }

@@ -15,10 +15,16 @@
         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-            <!-- IsCancel: Esc presses this button. The destructive button is not IsDefault,
-                 so pressing Enter by accident doesn't confirm. -->
-            <Button Content="Cancel" IsCancel="True" Click="OnCancelClick" />
-            <Button Content="{Binding ConfirmText}" Click="OnConfirmClick" />
+            <!-- IsCancel: Esc presses this button. In a confirmation the confirm button is not
+                 IsDefault, so pressing Enter by accident doesn't confirm a destructive action.
+                 In a message box (no Cancel) Enter just closes it. -->
+            <Button Content="Cancel"
+                    IsCancel="True"
+                    IsVisible="{Binding CanCancel}"
+                    Click="OnCancelClick" />
+            <Button Content="{Binding ConfirmText}"
+                    IsDefault="{Binding !CanCancel}"
+                    Click="OnConfirmClick" />
         </StackPanel>
     </StackPanel>
 
