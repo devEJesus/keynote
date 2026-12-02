@@ -5,7 +5,7 @@ using SortKey = NetNote.Core.Ordering.SortKey;
 
 namespace NetNote.Core.Services;
 
-public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo device) : IPageRepository
+public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo device) 
 {
     public async Task<Page?> CreateAsync(string? title, Guid? parentId)
     {
