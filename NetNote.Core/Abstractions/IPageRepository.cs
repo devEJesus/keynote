@@ -1,0 +1,25 @@
+using NetNote.Core.Models;
+
+namespace NetNote.Core.Abstractions;
+
+public interface IPageRepository
+{
+    /// <summary>Gets a page by id, including deleted pages. Null if it doesn't exist.</summary>
+    Task<Page?> GetByIdAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Lists the non-deleted children of a page, ordered by sort key.
+    /// Pass null to get the top-level pages.</summary>
+    Task<IReadOnlyList<Page>> GetChildrenAsync(Guid? parentId, CancellationToken ct = default);
+
+    /// <summary>The highest sort key under a parent (including deleted pages), or null if there are none.</summary>
+    Task<string?> GetLastSortKeyAsync(Guid? parentId, CancellationToken ct = default);
+
+    /// <summary>True if <paramref name="candidateId"/> is <paramref name="ancestorId"/> or is nested inside it.</summary>
+    Task<bool> IsDescendantOrSelfAsync(Guid candidateId, Guid ancestorId, CancellationToken ct = default);
+
+    /// <summary>Saves a new page and records the change.</summary>
+    Task InsertAsync(Page page, CancellationToken ct = default);
+
+    /// <summary>Saves changes to an existing page (including soft delete) and records what changed.</summary>
+    Task UpdateAsync(Page page, CancellationToken ct = default);
+}
