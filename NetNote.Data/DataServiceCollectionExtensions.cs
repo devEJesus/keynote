@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using NetNote.Core.Abstractions;
+using NetNote.Data.Files;
 using NetNote.Data.Migrations;
 using NetNote.Data.Repositories;
 using NetNote.Data.TypeHandlers;
@@ -22,6 +23,11 @@ public static class DataServiceCollectionExtensions
         // Repositories hold no state (they open a connection per call),
         // so a singleton is fine.
         services.AddSingleton<IPageRepository, PageRepository>();
+        services.AddSingleton<IBlockRepository, BlockRepository>();
+
+        // Files (images, ...) live in a "files" folder next to the database
+        var filesDirectory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath))!, "files");
+        services.AddSingleton<IFileStore>(new LocalFileStore(filesDirectory));
 
         return services;
     }

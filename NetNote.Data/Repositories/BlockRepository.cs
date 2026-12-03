@@ -1,6 +1,179 @@
+using System.Data;
+using Dapper;
+using Microsoft.Data.Sqlite;
+using NetNote.Core.Abstractions;
+using NetNote.Core.Models;
+using NetNote.Data.TypeHandlers;
+
 namespace NetNote.Data.Repositories;
 
-public class BlockRepository
+public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) : IBlockRepository
 {
-    
+    private const string Entity = "block";
+
+    // Dapper builds the Block record through its constructor, matching columns to parameters
+    // BY POSITION: these aliases must stay in the exact order of Block's constructor.
+    // type is stored as text ("Paragraph"); Dapper parses it back into BlockType.
+    // props is JSON text; the BlockProps type handler converts it.
+    private const string SelectColumns = """
+        id AS Id, page_id AS PageId, parent_block_id AS ParentBlockId, type AS Type,
+        content AS Content, props AS Props, sort_key AS SortKey, device_id AS DeviceId,
+        created_at AS CreatedAt, updated_at AS UpdatedAt, deleted_at AS DeletedAt
+        """;
+
+    // ---------- Reads ----------
+
+    public async Task<Block?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+        return await GetByIdAsync(connection, null, id, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Block>> GetByPageAsync(Guid pageId, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        var blocks = await connection.QueryAsync<Block>(new CommandDefinition(
+            $"""
+            SELECT {SelectColumns}
+            FROM blocks
+            WHERE page_id = @PageId
+              AND deleted_at IS NULL
+            ORDER BY sort_key
+            """,
+            new { PageId = pageId }, cancellationToken: ct)).ConfigureAwait(false);
+
+        return blocks.AsList();
+    }
+
+    public async Task<string?> GetLastSortKeyAsync(Guid pageId, Guid? parentBlockId, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        // Deleted blocks are included on purpose: if one is restored later,
+        // its key must not collide with a new block's key.
+        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            """
+            SELECT MAX(sort_key) FROM blocks
+            WHERE page_id = @PageId AND parent_block_id IS @ParentBlockId  -- IS, not =, so NULL (top level) matches
+            """,
+            new { PageId = pageId, ParentBlockId = parentBlockId }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    public async Task<string?> GetNextSortKeyAsync(
+        Guid pageId, Guid? parentBlockId, string sortKey, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        // Deleted blocks included, same reason as above
+        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            """
+            SELECT MIN(sort_key) FROM blocks
+            WHERE page_id = @PageId AND parent_block_id IS @ParentBlockId
+              AND sort_key > @SortKey
+            """,
+            new { PageId = pageId, ParentBlockId = parentBlockId, SortKey = sortKey }, cancellationToken: ct))
+            .ConfigureAwait(false);
+    }
+
+    // ---------- Writes (always block + change log in one transaction) ----------
+
+    public async Task InsertAsync(Block block, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO blocks (id, page_id, parent_block_id, type, content, props, sort_key,
+                                created_at, updated_at, deleted_at, device_id)
+            VALUES (@Id, @PageId, @ParentBlockId, @Type, @Content, @Props, @SortKey,
+                    @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId)
+            """,
+            ToParameters(block), transaction, cancellationToken: ct)).ConfigureAwait(false);
+
+        // A new block: log every field so another device can rebuild it
+        var changes = new (string Field, object? Value)[]
+        {
+            ("page_id", block.PageId),
+            ("parent_block_id", block.ParentBlockId),
+            ("type", block.Type),
+            ("content", block.Content),
+            ("props", BlockPropsJson.Serialize(block.Props)),
+            ("sort_key", block.SortKey),
+            ("created_at", block.CreatedAt),
+            ("deleted_at", block.DeletedAt)
+        };
+        await ChangeLog.WriteAsync(connection, transaction, Entity, block.Id, changes, block.UpdatedAt, block.DeviceId, ct)
+            .ConfigureAwait(false);
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdateAsync(Block block, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        var existing = await GetByIdAsync(connection, transaction, block.Id, ct).ConfigureAwait(false)
+                       ?? throw new InvalidOperationException($"Block {block.Id} does not exist.");
+
+        // Only log what actually changed: this lets sync merge edits per field
+        var changes = Diff(existing, block).ToList();
+        if (changes.Count == 0)
+            return; // nothing to do; disposing the transaction rolls back (nothing was written)
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE blocks
+            SET page_id = @PageId, parent_block_id = @ParentBlockId, type = @Type, content = @Content, props = @Props,
+                sort_key = @SortKey, updated_at = @UpdatedAt, deleted_at = @DeletedAt, device_id = @DeviceId
+            WHERE id = @Id
+            """,
+            ToParameters(block), transaction, cancellationToken: ct)).ConfigureAwait(false);
+
+        await ChangeLog.WriteAsync(connection, transaction, Entity, block.Id, changes, block.UpdatedAt, block.DeviceId, ct)
+            .ConfigureAwait(false);
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    // ---------- Helpers ----------
+
+    private static async Task<Block?> GetByIdAsync(
+        SqliteConnection connection, IDbTransaction? transaction, Guid id, CancellationToken ct)
+    {
+        return await connection.QuerySingleOrDefaultAsync<Block>(new CommandDefinition(
+            $"SELECT {SelectColumns} FROM blocks WHERE id = @Id",
+            new { Id = id }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    // Dapper would send an enum as its number; pass the type by name instead, matching the TEXT column.
+    // Props are serialized here too, so the stored JSON and the change log use the same text.
+    private static object ToParameters(Block block) => new
+    {
+        block.Id,
+        block.PageId,
+        block.ParentBlockId,
+        Type = block.Type.ToString(),
+        block.Content,
+        Props = BlockPropsJson.Serialize(block.Props),
+        block.SortKey,
+        block.CreatedAt,
+        block.UpdatedAt,
+        block.DeletedAt,
+        block.DeviceId
+    };
+
+    private static IEnumerable<(string Field, object? Value)> Diff(Block before, Block after)
+    {
+        if (before.PageId != after.PageId)               yield return ("page_id", after.PageId);
+        if (before.ParentBlockId != after.ParentBlockId) yield return ("parent_block_id", after.ParentBlockId);
+        if (before.Type != after.Type)                   yield return ("type", after.Type);
+        if (before.Content != after.Content)             yield return ("content", after.Content);
+        if (before.Props != after.Props)                 yield return ("props", BlockPropsJson.Serialize(after.Props));
+        if (before.SortKey != after.SortKey)             yield return ("sort_key", after.SortKey);
+        if (before.DeletedAt != after.DeletedAt)         yield return ("deleted_at", after.DeletedAt);
+        // updated_at and device_id describe the change itself; they go in the log's ts/device_id
+    }
 }

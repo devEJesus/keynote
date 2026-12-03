@@ -35,6 +35,30 @@ internal static class Migrations
         ) STRICT;
 
         CREATE INDEX ix_change_log_entity ON change_log (entity, entity_id);
+        """,
+
+        // 2: blocks (page content)
+        """
+        CREATE TABLE blocks (
+            id              TEXT    NOT NULL PRIMARY KEY,   -- Guid v7
+            page_id         TEXT    NOT NULL,
+            parent_block_id TEXT    NULL,                   -- null = top level of the page
+            type            TEXT    NOT NULL,               -- BlockType name: 'Paragraph', 'Heading', ...
+            content         TEXT    NOT NULL,
+            sort_key        TEXT    NOT NULL,               -- fractional index among siblings
+            created_at      INTEGER NOT NULL,               -- Unix ms, UTC
+            updated_at      INTEGER NOT NULL,
+            deleted_at      INTEGER NULL,                   -- soft delete
+            device_id       TEXT    NOT NULL
+        ) STRICT;
+
+        -- GetByPageAsync (WHERE page_id = ?), GetLastSortKeyAsync / GetNextSortKeyAsync (siblings by sort_key)
+        CREATE INDEX ix_blocks_page_parent_sort ON blocks (page_id, parent_block_id, sort_key);
+        """,
+
+        // 3: per-type block data (todo checked, heading level, image source) as JSON
+        """
+        ALTER TABLE blocks ADD COLUMN props TEXT NOT NULL DEFAULT '{}';
         """
     ];
 }

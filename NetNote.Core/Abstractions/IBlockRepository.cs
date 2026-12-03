@@ -1,6 +1,27 @@
+using NetNote.Core.Models;
+
 namespace NetNote.Core.Abstractions;
 
-public class IBlockRepository
+public interface IBlockRepository
 {
-    
+    /// <summary>Gets a block by id, including deleted blocks. Null if it doesn't exist.</summary>
+    Task<Block?> GetByIdAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>All non-deleted blocks of a page, ordered by sort key.
+    /// Nested blocks are included; group them by <see cref="Block.ParentBlockId"/>.</summary>
+    Task<IReadOnlyList<Block>> GetByPageAsync(Guid pageId, CancellationToken ct = default);
+
+    /// <summary>The highest sort key among the children of <paramref name="parentBlockId"/> in a page
+    /// (null = top-level blocks), including deleted blocks. Null if there are none.</summary>
+    Task<string?> GetLastSortKeyAsync(Guid pageId, Guid? parentBlockId, CancellationToken ct = default);
+
+    /// <summary>The smallest sort key after <paramref name="sortKey"/> among the same siblings,
+    /// including deleted blocks. Null if <paramref name="sortKey"/> is the last one.</summary>
+    Task<string?> GetNextSortKeyAsync(Guid pageId, Guid? parentBlockId, string sortKey, CancellationToken ct = default);
+
+    /// <summary>Saves a new block and records the change.</summary>
+    Task InsertAsync(Block block, CancellationToken ct = default);
+
+    /// <summary>Saves changes to an existing block (including soft delete) and records what changed.</summary>
+    Task UpdateAsync(Block block, CancellationToken ct = default);
 }

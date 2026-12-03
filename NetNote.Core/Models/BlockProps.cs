@@ -1,0 +1,42 @@
+namespace NetNote.Core.Models;
+
+/// <summary>
+/// Extra data that only some block types use. Stored as one JSON object per block,
+/// so adding a field for a new block type doesn't need a database migration.
+/// Which fields a type keeps is decided by BlockService.
+/// </summary>
+public sealed record BlockProps
+{
+    public static readonly BlockProps Empty = new();
+
+    /// <summary>Todo: whether the item is done.</summary>
+    public bool? Checked { get; init; }
+
+    /// <summary>Heading: 1 (largest) to 3.</summary>
+    public int? Level { get; init; }
+
+    /// <summary>Image: stored file name (see IFileStore).</summary>
+    public string? Source { get; init; }
+
+    /// <summary>Table: cell texts, row by row. The first row is the header. Every row has the same length.</summary>
+    public string[][]? Rows { get; init; }
+
+    // Records compare arrays by reference (two identical tables would count as "different"),
+    // so equality is written out to compare the cell texts.
+    public bool Equals(BlockProps? other) =>
+        other is not null
+        && Checked == other.Checked
+        && Level == other.Level
+        && Source == other.Source
+        && RowsEqual(Rows, other.Rows);
+
+    public override int GetHashCode() => HashCode.Combine(Checked, Level, Source, Rows?.Length);
+
+    private static bool RowsEqual(string[][]? a, string[][]? b)
+    {
+        if (a is null || b is null)
+            return a is null && b is null;
+
+        return a.Length == b.Length && a.Zip(b).All(pair => pair.First.AsSpan().SequenceEqual(pair.Second));
+    }
+}

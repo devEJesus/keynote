@@ -1,5 +1,6 @@
 using System.Data;
 using Dapper;
+using NetNote.Core.Models;
 
 namespace NetNote.Data.TypeHandlers;
 
@@ -25,6 +26,19 @@ public static class DapperTypeHandlers
         // Handlers for value types also cover their nullable versions (Guid?, DateTimeOffset?)
         SqlMapper.AddTypeHandler(new GuidHandler());
         SqlMapper.AddTypeHandler(new DateTimeOffsetHandler());
+        SqlMapper.AddTypeHandler(new BlockPropsHandler());
+    }
+
+    /// <summary>BlockProps stored as TEXT (a JSON object).</summary>
+    private sealed class BlockPropsHandler : SqlMapper.TypeHandler<BlockProps>
+    {
+        public override void SetValue(IDbDataParameter parameter, BlockProps? value)
+        {
+            parameter.DbType = DbType.String;
+            parameter.Value = BlockPropsJson.Serialize(value ?? BlockProps.Empty);
+        }
+
+        public override BlockProps Parse(object value) => BlockPropsJson.Deserialize(value as string);
     }
 
     /// <summary>Guid stored as TEXT ("0193a1b2-...").</summary>

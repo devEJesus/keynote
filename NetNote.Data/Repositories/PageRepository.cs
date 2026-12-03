@@ -99,7 +99,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             ("created_at", page.CreatedAt),
             ("deleted_at", page.DeletedAt)
         };
-        await LogChangesAsync(connection, transaction, page.Id, changes, page.UpdatedAt, page.DeviceId, ct).ConfigureAwait(false);
+        await ChangeLog.WriteAsync(connection, transaction, Entity, page.Id, changes, page.UpdatedAt, page.DeviceId, ct).ConfigureAwait(false);
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);
     }
@@ -126,7 +126,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             """,
             page, transaction, cancellationToken: ct)).ConfigureAwait(false);
 
-        await LogChangesAsync(connection, transaction, page.Id, changes, page.UpdatedAt, page.DeviceId, ct).ConfigureAwait(false);
+        await ChangeLog.WriteAsync(connection, transaction, Entity, page.Id, changes, page.UpdatedAt, page.DeviceId, ct).ConfigureAwait(false);
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);
     }
@@ -149,37 +149,4 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         if (before.DeletedAt != after.DeletedAt) yield return ("deleted_at", after.DeletedAt);
         // updated_at and device_id describe the change itself; they go in the log's ts/device_id
     }
-
-    private static async Task LogChangesAsync(
-        SqliteConnection connection, IDbTransaction transaction, Guid entityId,
-        IEnumerable<(string Field, object? Value)> changes,
-        DateTimeOffset timestamp, string deviceId, CancellationToken ct)
-    {
-        const string sql = """
-            INSERT INTO change_log (entity, entity_id, field, value, ts, device_id)
-            VALUES (@Entity, @EntityId, @Field, @Value, @Ts, @DeviceId)
-            """;
-
-        foreach (var (field, value) in changes)
-        {
-            await connection.ExecuteAsync(new CommandDefinition(sql, new
-            {
-                Entity,
-                EntityId = entityId,
-                Field = field,
-                Value = ToLogValue(value),
-                Ts = timestamp,
-                DeviceId = deviceId
-            }, transaction, cancellationToken: ct)).ConfigureAwait(false);
-        }
-    }
-
-    // Store every value as text, in the same format the pages table uses
-    private static string? ToLogValue(object? value) => value switch
-    {
-        null => null,
-        Guid g => g.ToString("D"),
-        DateTimeOffset d => d.ToUnixTimeMilliseconds().ToString(),
-        _ => value.ToString()
-    };
 }
