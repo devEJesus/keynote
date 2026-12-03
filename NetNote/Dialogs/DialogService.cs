@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform.Storage;
 using NetNote.ViewModels;
 using NetNote.Views;
 
@@ -14,11 +15,30 @@ public sealed class DialogService : IDialogService
     public Task ShowErrorAsync(string title, string message) =>
         ShowAsync(new ConfirmDialogViewModel(title, message, confirmText: "OK", canCancel: false));
 
+    public async Task<string?> PickImageAsync()
+    {
+        if (MainWindow is not { } owner)
+            return null;
+
+        // The OS file dialog, through Avalonia's storage provider
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose an image",
+            AllowMultiple = false,
+            FileTypeFilter = [FilePickerFileTypes.ImageAll]
+        });
+
+        // TryGetLocalPath: null for files that aren't on the local disk (can't be copied by path)
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    private static Window? MainWindow =>
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+
     private static async Task<bool> ShowAsync(ConfirmDialogViewModel viewModel)
     {
         // Dialogs are modal to the main window: it stays disabled until the dialog closes
-        var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-        if (owner is null)
+        if (MainWindow is not { } owner)
             return false;
 
         var dialog = new ConfirmDialog { DataContext = viewModel };

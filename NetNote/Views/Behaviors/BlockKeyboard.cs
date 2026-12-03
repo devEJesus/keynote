@@ -1,0 +1,85 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using NetNote.ViewModels;
+
+namespace NetNote.Views.Behaviors;
+
+/// <summary>
+/// Sends the editor keys of a block's TextBox to its ViewModel.
+/// Usage: <c>behaviors:BlockKeyboard.Handler="{Binding}"</c> (the block ViewModel).
+/// This class only translates keys and reads the caret position; what each key does is decided
+/// in the ViewModel, where it can be tested without a UI.
+/// </summary>
+public static class BlockKeyboard
+{
+    public static readonly AttachedProperty<IBlockKeyHandler?> HandlerProperty =
+        AvaloniaProperty.RegisterAttached<TextBox, IBlockKeyHandler?>("Handler", typeof(BlockKeyboard));
+
+    public static IBlockKeyHandler? GetHandler(TextBox textBox) => textBox.GetValue(HandlerProperty);
+    public static void SetHandler(TextBox textBox, IBlockKeyHandler? value) => textBox.SetValue(HandlerProperty, value);
+
+    static BlockKeyboard()
+    {
+        HandlerProperty.Changed.AddClassHandler<TextBox>((textBox, args) =>
+        {
+            // Subscribe once. When a recycled TextBox gets another block, only the property value changes;
+            // the handlers read the current value on every event.
+            if (args.OldValue is null && args.NewValue is not null)
+            {
+                // Tunnel: we see the key before the TextBox does, so we can stop it (e.g. Enter adding a line break)
+                textBox.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+                textBox.LostFocus += OnLostFocus;
+            }
+            else if (args.NewValue is null)
+            {
+                textBox.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
+                textBox.LostFocus -= OnLostFocus;
+            }
+        });
+    }
+
+    private static void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox textBox || GetHandler(textBox) is not { } handler)
+            return;
+
+        BlockKey? key = (e.Key, e.KeyModifiers) switch
+        {
+            (Key.Enter, KeyModifiers.None) => BlockKey.Enter,
+            (Key.Back, KeyModifiers.None) => BlockKey.Backspace,
+            (Key.Up, KeyModifiers.None) => BlockKey.Up,
+            (Key.Down, KeyModifiers.None) => BlockKey.Down,
+            (Key.Escape, _) => BlockKey.Escape,
+            _ => null
+        };
+
+        if (key is not null && handler.OnKey(key.Value, GetCaret(textBox)))
+            e.Handled = true;
+    }
+
+    private static void OnLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+            GetHandler(textBox)?.OnFocusLost();
+    }
+
+    private static BlockCaret GetCaret(TextBox textBox)
+    {
+        var caret = textBox.CaretIndex;
+        var hasSelection = textBox.SelectionStart != textBox.SelectionEnd;
+
+        // Which visual line the caret is on (wrapped text has several), from the TextBox's text layout
+        var layout = textBox.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault()?.TextLayout;
+        if (layout is null)
+            return new BlockCaret(caret, hasSelection, OnFirstLine: true, OnLastLine: true);
+
+        var line = layout.GetLineIndexFromCharacterIndex(caret, trailingEdge: false);
+        return new BlockCaret(caret, hasSelection,
+            OnFirstLine: line == 0,
+            OnLastLine: line == layout.TextLines.Count - 1);
+    }
+}

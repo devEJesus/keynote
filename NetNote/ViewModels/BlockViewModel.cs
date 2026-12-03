@@ -1,0 +1,426 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NetNote.Core.Enums;
+using NetNote.Core.Models;
+using NetNote.Core.Services;
+
+namespace NetNote.ViewModels;
+
+/// <summary>
+/// One block in the page editor. Text edits are saved automatically shortly after the user stops typing.
+/// Owns the block's "/" menu; structural keys (Enter, Backspace, arrows) are passed to the editor.
+/// </summary>
+public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
+{
+    // Wait this long after the last keystroke before saving
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(500);
+
+    private readonly BlockService _blocks;
+    private readonly PageEditorViewModel _editor;
+    private readonly bool _initialized;
+
+    // Only one save at a time per block, so an older save can never finish after a newer one
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
+    private CancellationTokenSource? _pendingSave;
+
+    // Esc closes the "/" menu until the text no longer starts with "/"
+    private bool _slashMenuDismissed;
+    private int _highlightedIndex;
+
+    public Guid Id { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTodo), nameof(IsImage), nameof(IsDone), nameof(Placeholder))]
+    [NotifyPropertyChangedFor(nameof(IsHeading1), nameof(IsHeading2), nameof(IsHeading3))]
+    [NotifyPropertyChangedFor(nameof(IsBulleted), nameof(IsNumbered), nameof(IsQuote), nameof(IsCode))]
+    [NotifyPropertyChangedFor(nameof(IsDivider), nameof(HasText), nameof(IsListItem), nameof(HasImage))]
+    [NotifyPropertyChangedFor(nameof(IsTable))]
+    public partial BlockType Type { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHeading1), nameof(IsHeading2), nameof(IsHeading3), nameof(Placeholder))]
+    public partial int HeadingLevel { get; private set; }
+
+    // Simple flags for the view: it switches styles and controls on these
+    public bool IsTodo => Type == BlockType.Todo;
+    public bool IsImage => Type == BlockType.Image;
+    public bool IsHeading1 => Type == BlockType.Heading && HeadingLevel == 1;
+    public bool IsHeading2 => Type == BlockType.Heading && HeadingLevel == 2;
+    public bool IsHeading3 => Type == BlockType.Heading && HeadingLevel == 3;
+    public bool IsBulleted => Type == BlockType.BulletedList;
+    public bool IsNumbered => Type == BlockType.NumberedList;
+    public bool IsQuote => Type == BlockType.Quote;
+    public bool IsCode => Type == BlockType.Code;
+    public bool IsDivider => Type == BlockType.Divider;
+    public bool IsTable => Type == BlockType.Table;
+
+    /// <summary>False for blocks without their own text (divider, image, table): they get no TextBox.</summary>
+    public bool HasText => Type is not (BlockType.Divider or BlockType.Image or BlockType.Table);
+
+    /// <summary>Lists continue on Enter (a new item of the same type).</summary>
+    public bool IsListItem => Type is BlockType.Todo or BlockType.BulletedList or BlockType.NumberedList;
+
+    /// <summary>Position in a run of consecutive numbered items (1, 2, 3...); set by the editor.</summary>
+    [ObservableProperty] public partial int ListNumber { get; set; }
+
+    /// <summary>Full path of the image file; null if no image was chosen yet.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasImage))]
+    public partial string? ImagePath { get; private set; }
+
+    public bool HasImage => IsImage && ImagePath is not null;
+
+    /// <summary>Hint shown in the block while it's focused and empty.</summary>
+    public string Placeholder => Type switch
+    {
+        BlockType.Heading => $"Heading {HeadingLevel}",
+        BlockType.Todo => "To-do",
+        BlockType.BulletedList or BlockType.NumberedList => "List",
+        BlockType.Quote => "Quote",
+        BlockType.Code => "Code",
+        _ => "Type '/' for commands"
+    };
+
+    [ObservableProperty] public partial string Content { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDone))]
+    public partial bool IsChecked { get; set; }
+
+    /// <summary>A checked todo; the view dims it.</summary>
+    public bool IsDone => IsTodo && IsChecked;
+
+    /// <summary>Set to focus this block's TextBox with the caret at this position; the view resets it to null.</summary>
+    [ObservableProperty] public partial int? FocusCaret { get; set; }
+
+    /// <summary>Table blocks: the rows of cells (the first row is the header).</summary>
+    public ObservableCollection<TableRowViewModel> TableRows { get; } = [];
+
+    // "/" menu
+    public ObservableCollection<SlashItemViewModel> SlashItems { get; } = [];
+    [ObservableProperty] public partial bool IsSlashMenuOpen { get; private set; }
+
+    public BlockViewModel(BlockService blocks, PageEditorViewModel editor, Block block)
+    {
+        _blocks = blocks;
+        _editor = editor;
+        Id = block.Id;
+        Content = block.Content;
+        Apply(block);
+
+        _initialized = true; // from here on, changes come from the user and get saved
+    }
+
+    /// <summary>Focuses this block's text. Default: caret at the end.</summary>
+    public void RequestFocus(int caret = int.MaxValue) => FocusCaret = caret;
+
+    /// <summary>Takes over type and props from a saved block (after a type change).</summary>
+    internal void Apply(Block block)
+    {
+        Type = block.Type;
+        HeadingLevel = block.Props.Level ?? 1;
+        IsChecked = block.Props.Checked ?? false;
+        ImagePath = block.Props.Source is { } source ? _blocks.GetFilePath(source) : null;
+
+        TableRows.Clear();
+        foreach (var row in block.Props.Rows ?? [])
+            TableRows.Add(new TableRowViewModel(row.Select(text => new TableCellViewModel(this, text))));
+        UpdateTableHeader();
+    }
+
+    // Generated by [ObservableProperty]: a type change can start, end or join numbered lists
+    partial void OnTypeChanged(BlockType value)
+    {
+        if (_initialized)
+            _editor.RenumberLists();
+    }
+
+    // ---------- Keys ----------
+
+    public bool OnKey(BlockKey key, BlockCaret caret)
+    {
+        // While the "/" menu is open, the arrows, Enter and Esc drive the menu
+        if (IsSlashMenuOpen)
+        {
+            switch (key)
+            {
+                case BlockKey.Up:
+                    Highlight(_highlightedIndex - 1);
+                    return true;
+                case BlockKey.Down:
+                    Highlight(_highlightedIndex + 1);
+                    return true;
+                case BlockKey.Enter:
+                    ApplySlashCommandCommand.Execute(SlashItems[_highlightedIndex].Command);
+                    return true;
+                case BlockKey.Escape:
+                    DismissSlashMenu();
+                    return true;
+            }
+        }
+
+        return _editor.OnBlockKey(this, key, caret);
+    }
+
+    public void OnFocusLost()
+    {
+        if (IsSlashMenuOpen)
+            DismissSlashMenu();
+    }
+
+    // ---------- "/" menu ----------
+
+    private void UpdateSlashMenu()
+    {
+        if (!Content.StartsWith('/'))
+        {
+            _slashMenuDismissed = false; // typing "/" again reopens it
+            CloseSlashMenu();
+            return;
+        }
+
+        if (_slashMenuDismissed || !HasText)
+            return;
+
+        var query = Content[1..];
+        SlashItems.Clear();
+        foreach (var command in SlashCommand.All.Where(c => c.Matches(query)))
+            SlashItems.Add(new SlashItemViewModel(command, this));
+
+        IsSlashMenuOpen = SlashItems.Count > 0;
+        Highlight(0);
+    }
+
+    private void Highlight(int index)
+    {
+        if (SlashItems.Count == 0)
+            return;
+
+        // Wrap around: Up on the first row goes to the last one
+        _highlightedIndex = (index % SlashItems.Count + SlashItems.Count) % SlashItems.Count;
+        for (var i = 0; i < SlashItems.Count; i++)
+            SlashItems[i].IsHighlighted = i == _highlightedIndex;
+    }
+
+    private void DismissSlashMenu()
+    {
+        _slashMenuDismissed = true;
+        CloseSlashMenu();
+    }
+
+    private void CloseSlashMenu()
+    {
+        IsSlashMenuOpen = false;
+        SlashItems.Clear();
+    }
+
+    [RelayCommand]
+    private async Task ApplySlashCommandAsync(SlashCommand command)
+    {
+        CloseSlashMenu();
+        Content = ""; // remove the "/query" text that opened the menu
+
+        var updated = await Task.Run(async () =>
+        {
+            var block = await _blocks.ChangeTypeAsync(Id, command.Type);
+            if (command.HeadingLevel is { } level)
+                block = await _blocks.SetHeadingLevelAsync(Id, level);
+            return block;
+        });
+
+        Apply(updated);
+
+        // An image block asks for its picture right away (cancelling leaves a "Choose image" button)
+        if (IsImage)
+            await ChooseImageAsync();
+
+        // Divider, image and table have no text to type into: add a paragraph below to continue writing
+        if (HasText)
+        {
+            RequestFocus(0);
+            return;
+        }
+
+        await _editor.InsertParagraphAfterAsync(this, focus: !IsTable);
+        if (IsTable)
+            TableRows[0].Cells[0].FocusCaret = 0; // start typing in the first cell
+    }
+
+    // ---------- Table ----------
+
+    /// <summary>Called when a cell's text changes: saves the table shortly after typing stops.</summary>
+    internal void OnTableChanged() => ScheduleSave();
+
+    // Bounds checks mirror BlockService's limits, so the UI never builds a table the service refuses
+    private int ColumnCount => TableRows.Count > 0 ? TableRows[0].Cells.Count : 0;
+
+    private (int Row, int Column) Find(TableCellViewModel cell)
+    {
+        for (var r = 0; r < TableRows.Count; r++)
+        {
+            var c = TableRows[r].Cells.IndexOf(cell);
+            if (c >= 0)
+                return (r, c);
+        }
+
+        throw new InvalidOperationException("Cell is not in this table.");
+    }
+
+    internal void InsertTableRow(TableCellViewModel cell, int offset)
+    {
+        if (TableRows.Count >= BlockService.MaxTableRows)
+            return;
+
+        var (row, column) = Find(cell);
+        var newRow = new TableRowViewModel(Enumerable.Range(0, ColumnCount).Select(_ => new TableCellViewModel(this, "")));
+        TableRows.Insert(row + offset, newRow);
+        UpdateTableHeader();
+        ScheduleSave();
+
+        newRow.Cells[column].FocusCaret = 0;
+    }
+
+    internal void DeleteTableRow(TableCellViewModel cell)
+    {
+        if (TableRows.Count <= 1)
+            return; // a table keeps at least one row; remove the whole table with its x button
+
+        TableRows.RemoveAt(Find(cell).Row);
+        UpdateTableHeader();
+        ScheduleSave();
+    }
+
+    internal void InsertTableColumn(TableCellViewModel cell, int offset)
+    {
+        if (ColumnCount >= BlockService.MaxTableColumns)
+            return;
+
+        var (row, column) = Find(cell);
+        foreach (var tableRow in TableRows)
+            tableRow.Cells.Insert(column + offset, new TableCellViewModel(this, ""));
+        UpdateTableHeader();
+        ScheduleSave();
+
+        TableRows[row].Cells[column + offset].FocusCaret = 0;
+    }
+
+    internal void DeleteTableColumn(TableCellViewModel cell)
+    {
+        if (ColumnCount <= 1)
+            return;
+
+        var column = Find(cell).Column;
+        foreach (var tableRow in TableRows)
+            tableRow.Cells.RemoveAt(column);
+        ScheduleSave();
+    }
+
+    // "+ Row" / "+ Column" buttons under the table: add at the end
+    [RelayCommand]
+    private void AddTableRow() => InsertTableRow(TableRows[^1].Cells[0], offset: 1);
+
+    [RelayCommand]
+    private void AddTableColumn() => InsertTableColumn(TableRows[0].Cells[^1], offset: 1);
+
+    private void UpdateTableHeader()
+    {
+        for (var r = 0; r < TableRows.Count; r++)
+            foreach (var cell in TableRows[r].Cells)
+                cell.IsHeader = r == 0;
+    }
+
+    private string[][] TableSnapshot() =>
+        TableRows.Select(row => row.Cells.Select(cell => cell.Text).ToArray()).ToArray();
+
+    // ---------- Image / remove ----------
+
+    [RelayCommand]
+    private async Task ChooseImageAsync()
+    {
+        var path = await _editor.Dialogs.PickImageAsync();
+        if (path is null)
+            return; // cancelled
+
+        // Copying the file can take a moment for big images: off the UI thread
+        var updated = await Task.Run(() => _blocks.SetImageAsync(Id, path));
+        Apply(updated);
+    }
+
+    // The x button on dividers, images and tables (text blocks are removed with Backspace)
+    [RelayCommand]
+    private Task RemoveAsync() => _editor.DeleteBlockAsync(this);
+
+    // ---------- Saving ----------
+
+    // Generated by [ObservableProperty]: runs on every change of Content (every keystroke)
+    partial void OnContentChanged(string value)
+    {
+        if (!_initialized)
+            return;
+
+        UpdateSlashMenu();
+        ScheduleSave();
+    }
+
+    private void ScheduleSave()
+    {
+        // Restart the countdown: only the last edit in a burst of typing gets saved
+        _pendingSave?.Cancel();
+        _pendingSave = new CancellationTokenSource();
+        SaveLater(_pendingSave.Token);
+    }
+
+    // async void on purpose: nothing awaits this, and an exception must still reach the app's
+    // error handler (async void rethrows on the UI thread; an un-awaited Task would hide it).
+    private async void SaveLater(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(SaveDelay, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // the user typed again; that newer edit will save instead
+        }
+
+        await _saveLock.WaitAsync();
+        try
+        {
+            // The latest state, read on the UI thread
+            if (IsTable)
+            {
+                var rows = TableSnapshot();
+                await Task.Run(() => _blocks.UpdateTableAsync(Id, rows));
+            }
+            else
+            {
+                var content = Content;
+                await Task.Run(() => _blocks.UpdateContentAsync(Id, content));
+            }
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Drops a pending autosave and waits for a running one. Call before deleting the block,
+    /// otherwise a late save would try to update a block that no longer exists.
+    /// </summary>
+    internal async Task CancelSavesAsync()
+    {
+        _pendingSave?.Cancel();
+        await _saveLock.WaitAsync();
+        _saveLock.Release();
+    }
+
+    // The CheckBox toggles IsChecked (two-way binding) and then runs this command
+    [RelayCommand]
+    private async Task SaveCheckedAsync()
+    {
+        var isChecked = IsChecked;
+        await Task.Run(() => _blocks.SetCheckedAsync(Id, isChecked));
+    }
+}

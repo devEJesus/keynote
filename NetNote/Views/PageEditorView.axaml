@@ -1,0 +1,330 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetNote.ViewModels"
+             xmlns:behaviors="using:NetNote.Views.Behaviors"
+             xmlns:converters="using:NetNote.Views.Converters"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="740" d:DesignHeight="600"
+             x:Class="NetNote.Views.PageEditorView"
+             x:DataType="vm:PageEditorViewModel">
+
+    <UserControl.Styles>
+        <!-- Blocks are TextBoxes that look like plain text: no border, no background -->
+        <Style Selector="TextBox.block">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="2,4" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="AcceptsReturn" Value="True" /> <!-- Shift+Enter = line break; plain Enter is handled by the editor -->
+            <Setter Property="FontSize" Value="15" />
+        </Style>
+        <!-- The theme changes the border/background on hover and focus; keep it invisible -->
+        <Style Selector="TextBox.block:pointerover /template/ Border#PART_BorderElement, TextBox.block:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <!-- Hint ("Type '/' for commands", "Heading 1", ...) only in the focused block -->
+        <Style Selector="TextBox.block:focus" x:DataType="vm:BlockViewModel">
+            <Setter Property="PlaceholderText" Value="{Binding Placeholder}" />
+        </Style>
+
+        <!-- Block types: set by Classes.xxx bindings in the template below -->
+        <Style Selector="TextBox.block.h1">
+            <Setter Property="FontSize" Value="28" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="TextBox.block.h2">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBox.block.h3">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBox.block.done">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+        <Style Selector="TextBox.block.code">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="AcceptsTab" Value="True" />
+        </Style>
+
+        <!-- Around the text: a bar on the left for quotes, a shaded box for code -->
+        <Style Selector="Border.blockBody.quote">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="Padding" Value="12,0,0,0" />
+        </Style>
+        <Style Selector="Border.blockBody.code">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+
+        <!-- List markers (bullet, number) -->
+        <Style Selector="TextBlock.marker">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Margin" Value="4,4,8,0" />
+            <Setter Property="MinWidth" Value="16" />
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+
+        <!-- x button on dividers and images: only visible while hovering the block -->
+        <Style Selector="Button.remove">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="DockPanel.nonText:pointerover Button.remove">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <!-- Table: thin grid lines (each cell draws its right and bottom edge, the table its top and left) -->
+        <Style Selector="Border.table">
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1,1,0,0" />
+        </Style>
+        <Style Selector="Border.cell">
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,1,1" />
+        </Style>
+        <Style Selector="TextBox.cell">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style Selector="TextBox.cell:pointerover /template/ Border#PART_BorderElement, TextBox.cell:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="TextBox.cell.header">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.tableAdd">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+
+        <!-- "/" menu -->
+        <Style Selector="Border.slashMenu">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="MinWidth" Value="240" />
+            <Setter Property="BoxShadow" Value="0 4 12 0 #33000000" />
+        </Style>
+        <Style Selector="Button.slashItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Focusable" Value="False" /> <!-- keep the focus (and caret) in the block -->
+        </Style>
+        <Style Selector="Button.slashItem.highlighted">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <!-- Content column: comfortable reading width, left-aligned like Notion -->
+        <StackPanel Margin="48,40,48,120" MaxWidth="760" HorizontalAlignment="Left" Spacing="2">
+
+            <TextBlock Text="{Binding Page.Title}"
+                       Margin="2,0,0,16"
+                       FontSize="32"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+
+            <ItemsControl ItemsSource="{Binding Blocks}">
+                <!-- Virtualizing: only blocks visible in the ScrollViewer get controls -->
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:BlockViewModel">
+                        <DockPanel>
+                            <!-- Marker in front of list items -->
+                            <CheckBox DockPanel.Dock="Left"
+                                      IsVisible="{Binding IsTodo}"
+                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                      Command="{Binding SaveCheckedCommand}"
+                                      VerticalAlignment="Top"
+                                      MinWidth="0"
+                                      Margin="0,0,4,0" />
+                            <TextBlock DockPanel.Dock="Left"
+                                       Classes="marker"
+                                       IsVisible="{Binding IsBulleted}"
+                                       Text="&#x2022;" />
+                            <TextBlock DockPanel.Dock="Left"
+                                       Classes="marker"
+                                       IsVisible="{Binding IsNumbered}"
+                                       Text="{Binding ListNumber, StringFormat={}{0}.}" />
+
+                            <Panel>
+                                <!-- Divider: a line, with an x to remove it -->
+                                <DockPanel Classes="nonText" IsVisible="{Binding IsDivider}" Background="Transparent">
+                                    <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
+                                            ToolTip.Tip="Remove divider" Command="{Binding RemoveCommand}" />
+                                    <Border Height="1" Margin="2,12"
+                                            Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                </DockPanel>
+
+                                <!-- Image: the picture, or a button to choose one -->
+                                <DockPanel Classes="nonText" IsVisible="{Binding IsImage}" Background="Transparent">
+                                    <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
+                                            ToolTip.Tip="Remove image" Command="{Binding RemoveCommand}" />
+                                    <Panel Margin="2,6">
+                                        <Image IsVisible="{Binding HasImage}"
+                                               Source="{Binding ImagePath, Converter={x:Static converters:ImageFileConverter.Instance}}"
+                                               Stretch="Uniform"
+                                               StretchDirection="DownOnly"
+                                               HorizontalAlignment="Left" />
+                                        <Button IsVisible="{Binding !HasImage}"
+                                                Content="Choose image..."
+                                                Command="{Binding ChooseImageCommand}" />
+                                    </Panel>
+                                </DockPanel>
+
+                                <!-- Table: grid of cells; right-click a cell for row/column actions -->
+                                <DockPanel Classes="nonText" IsVisible="{Binding IsTable}" Background="Transparent" Margin="0,6">
+                                    <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
+                                            ToolTip.Tip="Remove table" Command="{Binding RemoveCommand}" />
+                                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                                        <Button Classes="tableAdd" Content="+ Row" Command="{Binding AddTableRowCommand}" />
+                                        <Button Classes="tableAdd" Content="+ Column" Command="{Binding AddTableColumnCommand}" />
+                                    </StackPanel>
+                                    <Border Classes="table">
+                                        <ItemsControl ItemsSource="{Binding TableRows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="vm:TableRowViewModel">
+                                                    <ItemsControl ItemsSource="{Binding Cells}">
+                                                        <!-- One row: cells share the width equally -->
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <UniformGrid Rows="1" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="vm:TableCellViewModel">
+                                                                <Border Classes="cell">
+                                                                    <TextBox Classes="cell"
+                                                                             Classes.header="{Binding IsHeader}"
+                                                                             Text="{Binding Text, Mode=TwoWay}"
+                                                                             behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}">
+                                                                        <!-- Replaces the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work) -->
+                                                                        <TextBox.ContextFlyout>
+                                                                            <MenuFlyout>
+                                                                                <MenuItem Header="Insert row above" Command="{Binding InsertRowAboveCommand}" />
+                                                                                <MenuItem Header="Insert row below" Command="{Binding InsertRowBelowCommand}" />
+                                                                                <MenuItem Header="Delete row" Command="{Binding DeleteRowCommand}" />
+                                                                                <Separator />
+                                                                                <MenuItem Header="Insert column left" Command="{Binding InsertColumnLeftCommand}" />
+                                                                                <MenuItem Header="Insert column right" Command="{Binding InsertColumnRightCommand}" />
+                                                                                <MenuItem Header="Delete column" Command="{Binding DeleteColumnCommand}" />
+                                                                            </MenuFlyout>
+                                                                        </TextBox.ContextFlyout>
+                                                                    </TextBox>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                </DockPanel>
+
+                                <!-- Text blocks: paragraph, headings, lists, quote, code -->
+                                <Border Classes="blockBody"
+                                        Classes.quote="{Binding IsQuote}"
+                                        Classes.code="{Binding IsCode}"
+                                        IsVisible="{Binding HasText}">
+                                    <Panel>
+                                        <TextBox x:Name="BlockText"
+                                                 Classes="block"
+                                                 Classes.h1="{Binding IsHeading1}"
+                                                 Classes.h2="{Binding IsHeading2}"
+                                                 Classes.h3="{Binding IsHeading3}"
+                                                 Classes.done="{Binding IsDone}"
+                                                 Classes.code="{Binding IsCode}"
+                                                 Text="{Binding Content, Mode=TwoWay}"
+                                                 behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}"
+                                                 behaviors:BlockKeyboard.Handler="{Binding}" />
+
+                                        <!-- "/" menu, shown under the block while the text starts with "/" -->
+                                        <Popup IsOpen="{Binding IsSlashMenuOpen}"
+                                               PlacementTarget="{Binding #BlockText}"
+                                               Placement="BottomEdgeAlignedLeft">
+                                            <Border Classes="slashMenu">
+                                                <ScrollViewer MaxHeight="320">
+                                                    <ItemsControl ItemsSource="{Binding SlashItems}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="vm:SlashItemViewModel">
+                                                                <Button Classes="slashItem"
+                                                                        Classes.highlighted="{Binding IsHighlighted}"
+                                                                        Command="{Binding ApplyCommand}">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="{Binding Label}" />
+                                                                        <TextBlock Text="{Binding Description}"
+                                                                                   FontSize="12"
+                                                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </Border>
+                                        </Popup>
+                                    </Panel>
+                                </Border>
+                            </Panel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Empty page hint -->
+            <TextBlock IsVisible="{Binding IsEmpty}"
+                       Text="This page is empty. Add a block to start writing."
+                       Margin="2,4"
+                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+
+            <Button Content="+ Add block"
+                    Command="{Binding AddBlockCommand}"
+                    Margin="0,8,0,0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+
+            <!-- Keyboard help -->
+            <TextBlock Margin="2,24,0,0"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                       Text="Enter: new block (in code: new line)  ·  Shift+Enter: line break  ·  /: change block type  ·  Backspace at start: back to text, or merge with block above  ·  ↑ ↓: move between blocks  ·  Tables: Tab to next cell, right-click for rows/columns" />
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>

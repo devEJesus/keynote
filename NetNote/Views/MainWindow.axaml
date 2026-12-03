@@ -41,19 +41,17 @@
 
             <!-- Nothing selected -->
             <TextBlock Text="Select a page"
-                       IsVisible="{Binding Sidebar.SelectedPage, Converter={x:Static ObjectConverters.IsNull}}"
+                       IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
                        Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
 
-            <!-- Selected page (blocks come later) -->
-            <TextBlock Text="{Binding Sidebar.SelectedPage.Title}"
-                       IsVisible="{Binding Sidebar.SelectedPage, Converter={x:Static ObjectConverters.IsNotNull}}"
-                       Margin="48,40"
-                       FontSize="32"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap"
-                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+            <!-- Selected page: title + blocks.
+                 IsVisible sits on a wrapper because setting DataContext on the editor view
+                 changes what the other bindings on that same element resolve against. -->
+            <Panel IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <views:PageEditorView DataContext="{Binding Editor}" />
+            </Panel>
         </Panel>
 
     </Grid>

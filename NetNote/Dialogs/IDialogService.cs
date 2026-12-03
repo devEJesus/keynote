@@ -11,4 +11,7 @@ public interface IDialogService
 
     /// <summary>Shows an error message with a single OK button.</summary>
     Task ShowErrorAsync(string title, string message);
+
+    /// <summary>Lets the user pick an image file. Returns its local path, or null if cancelled.</summary>
+    Task<string?> PickImageAsync();
 }

@@ -11,6 +11,7 @@ using NetNote.Core.Services;
 using NetNote.Data;
 using NetNote.Data.Migrations;
 using NetNote.Dialogs;
+using NetNote.Imaging;
 using NetNote.Services;
 using NetNote.ViewModels;
 using NetNote.Views;
@@ -35,6 +36,8 @@ public partial class App : Application
         services.AddSingleton<IClock, SystemClock>();          // your implementations (in the app)
         services.AddSingleton<IDeviceInfo, LocalDeviceInfo>();
         services.AddSingleton<PageService>();
+        services.AddSingleton<BlockService>();
+        services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddTransient<SidebarViewModel>();
         services.AddTransient<MainViewModel>();
