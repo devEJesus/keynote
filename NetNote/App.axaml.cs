@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -37,6 +38,7 @@ public partial class App : Application
         services.AddSingleton<IDeviceInfo, LocalDeviceInfo>();
         services.AddSingleton<PageService>();
         services.AddSingleton<BlockService>();
+        services.AddSingleton<SearchService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddTransient<SidebarViewModel>();
@@ -56,13 +58,36 @@ public partial class App : Application
         {
             // keep the template's DisableAvaloniaDataAnnotationValidation() call here if it has one
             var mainViewModel = Services.GetRequiredService<MainViewModel>();
-            desktop.MainWindow = new MainWindow { DataContext = mainViewModel };
+            var mainWindow = new MainWindow { DataContext = mainViewModel };
+            mainWindow.Closing += (_, e) => OnMainWindowClosing(mainWindow, mainViewModel, e);
+            desktop.MainWindow = mainWindow;
 
             // Start loading the page tree; the window shows immediately and fills in when ready
             mainViewModel.Sidebar.LoadCommand.Execute(null);
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private bool _pendingEditsSaved;
+
+    // Closing waits for pending edits to be saved: cancel the first close, save, then close for real.
+    // async void: it's an event handler; errors still reach the dispatcher's error handler.
+    private async void OnMainWindowClosing(Window window, MainViewModel mainViewModel, WindowClosingEventArgs e)
+    {
+        if (_pendingEditsSaved)
+            return;
+
+        e.Cancel = true;
+        try
+        {
+            await mainViewModel.FlushAsync();
+        }
+        finally
+        {
+            _pendingEditsSaved = true; // close even if saving failed, rather than trapping the user
+            window.Close();
+        }
     }
 
     private void OnUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)

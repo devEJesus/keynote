@@ -7,7 +7,9 @@ public enum BlockKey
     Backspace,
     Up,
     Down,
-    Escape
+    Escape,
+    MoveUp,     // Alt+Up: move the block up
+    MoveDown    // Alt+Down
 }
 
 /// <summary>Where the caret is in the block's text when a key is pressed.</summary>

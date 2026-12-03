@@ -8,18 +8,32 @@ namespace NetNote.ViewModels;
 
 /// <summary>
 /// The page tree in the sidebar: top-level pages, the current selection,
-/// and the actions on pages (create, rename, delete).
+/// and the actions on pages (create, rename, delete, move, trash).
 /// </summary>
-public partial class SidebarViewModel(PageService pages, IDialogService dialogs) : ViewModelBase
+public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
 {
+    private readonly PageService _pages;
+    private readonly IDialogService _dialogs;
+
+    public SidebarViewModel(PageService pages, IDialogService dialogs)
+    {
+        _pages = pages;
+        _dialogs = dialogs;
+        Trash = new TrashViewModel(pages, this);
+    }
+
     public ObservableCollection<PageNodeViewModel> RootPages { get; } = [];
+
+    public TrashViewModel Trash { get; }
+
+    /// <summary>Raised after a new page is created and selected (the editor then puts the cursor in its title).</summary>
+    public event Action<PageNodeViewModel>? PageCreated;
 
     // When the selection changes, commands that depend on it re-check whether they can run
     // (the menu item gets enabled/disabled automatically)
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CreateSubpageCommand))]
-    [NotifyCanExecuteChangedFor(nameof(RenamePageCommand))]
-    [NotifyCanExecuteChangedFor(nameof(DeletePageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateSubpageCommand), nameof(RenamePageCommand), nameof(DeletePageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MovePageUpCommand), nameof(MovePageDownCommand))]
     public partial PageNodeViewModel? SelectedPage { get; set; }
 
     private bool HasPageSelected => SelectedPage is { IsPlaceholder: false };
@@ -27,26 +41,28 @@ public partial class SidebarViewModel(PageService pages, IDialogService dialogs)
     [RelayCommand]
     private async Task LoadAsync()
     {
-        var nodes = await PageNodeViewModel.LoadNodesAsync(pages, parent: null);
+        var nodes = await PageNodeViewModel.LoadNodesAsync(_pages, parent: null);
 
         RootPages.Clear();
         foreach (var node in nodes)
             RootPages.Add(node);
     }
 
+    // ---------- Create / rename / delete ----------
+
     [RelayCommand]
     private async Task CreatePageAsync()
     {
         // No title: the service gives the page its default title
-        var page = await Task.Run(() => pages.CreateAsync(title: null, parentId: null));
+        var page = await Task.Run(() => _pages.CreateAsync(title: null, parentId: null));
         if (page is null)
             return;
 
         // New pages get the last sort key, so they go at the end
-        var node = new PageNodeViewModel(pages, page, parent: null, hasChildren: false);
+        var node = new PageNodeViewModel(_pages, page, parent: null, hasChildren: false);
         RootPages.Add(node);
         SelectedPage = node;
-        node.BeginRename(); // let the user type a title right away
+        PageCreated?.Invoke(node); // the editor takes over: cursor in the title
     }
 
     [RelayCommand(CanExecute = nameof(HasPageSelected))]
@@ -54,13 +70,13 @@ public partial class SidebarViewModel(PageService pages, IDialogService dialogs)
     {
         var parent = SelectedPage!;
 
-        var page = await Task.Run(() => pages.CreateAsync(title: null, parentId: parent.Id));
+        var page = await Task.Run(() => _pages.CreateAsync(title: null, parentId: parent.Id));
         if (page is null)
             return;
 
         var node = await parent.AddCreatedChildAsync(page);
         SelectedPage = node;
-        node.BeginRename();
+        PageCreated?.Invoke(node);
     }
 
     [RelayCommand(CanExecute = nameof(HasPageSelected))]
@@ -76,19 +92,130 @@ public partial class SidebarViewModel(PageService pages, IDialogService dialogs)
             return;
 
         var message = node.Children.Count > 0
-            ? $"Delete \"{node.Title}\"? Its subpages will be removed too."
-            : $"Delete \"{node.Title}\"?";
+            ? $"Move \"{node.Title}\" and its subpages to the trash?"
+            : $"Move \"{node.Title}\" to the trash?";
 
-        if (!await dialogs.ConfirmAsync("Delete page", message, "Delete"))
+        if (!await _dialogs.ConfirmAsync("Delete page", message, "Delete"))
             return;
 
-        await Task.Run(() => pages.DeleteAsync(node.Id));
+        await Task.Run(() => _pages.DeleteAsync(node.Id));
 
         // Remove the node (and with it, its whole subtree) from the list it lives in
-        var siblings = node.Parent?.Children ?? RootPages;
-        siblings.Remove(node);
+        SiblingsOf(node).Remove(node);
 
         if (SelectedPage == node)
             SelectedPage = null;
+    }
+
+    // ---------- Move ----------
+
+    [RelayCommand(CanExecute = nameof(HasPageSelected))]
+    private Task MovePageUpAsync() => MoveAmongSiblingsAsync(SelectedPage!, -1);
+
+    [RelayCommand(CanExecute = nameof(HasPageSelected))]
+    private Task MovePageDownAsync() => MoveAmongSiblingsAsync(SelectedPage!, +1);
+
+    private async Task MoveAmongSiblingsAsync(PageNodeViewModel node, int direction)
+    {
+        var siblings = SiblingsOf(node);
+        var index = siblings.IndexOf(node);
+        var target = index + direction;
+        if (target < 0 || target >= siblings.Count)
+            return;
+
+        // Where it goes, expressed as "after which sibling" (null = first)
+        Guid? afterId = direction < 0
+            ? target > 0 ? siblings[target - 1].Id : null
+            : siblings[target].Id;
+
+        await Task.Run(() => _pages.MoveAsync(node.Id, node.Parent?.Id, afterId));
+        siblings.Move(index, target);
+        SelectedPage = node;
+    }
+
+    // Drag and drop (see PageDragDrop): dropping a page on another makes it that page's last subpage;
+    // dropping it on the empty area of the tree moves it to the top level.
+
+    public bool CanDrop(PageNodeViewModel dragged, PageNodeViewModel? target)
+    {
+        if (dragged.IsPlaceholder || target is { IsPlaceholder: true } || target == dragged.Parent)
+            return false; // nothing to do: already there
+
+        // Not into itself or one of its own subpages (the service checks this too)
+        for (var node = target; node is not null; node = node.Parent)
+            if (node == dragged)
+                return false;
+
+        return true;
+    }
+
+    public void Drop(PageNodeViewModel dragged, PageNodeViewModel? target) =>
+        MovePageIntoCommand.Execute(new PageDrop(dragged, target));
+
+    public sealed record PageDrop(PageNodeViewModel Page, PageNodeViewModel? NewParent);
+
+    [RelayCommand]
+    private async Task MovePageIntoAsync(PageDrop drop)
+    {
+        var (node, newParent) = drop;
+
+        // Load the new parent's children first, so the moved page can be added after the last one
+        if (newParent is not null)
+            await newParent.EnsureChildrenLoadedAsync();
+
+        var newSiblings = newParent?.Children ?? RootPages;
+        var last = newSiblings.LastOrDefault(n => !n.IsPlaceholder && n != node);
+
+        var moved = await Task.Run(() => _pages.MoveAsync(node.Id, newParent?.Id, last?.Id));
+
+        // A tree node knows its parent, so the moved page gets a new node under the new parent
+        var hadChildren = node.Children.Count > 0;
+        SiblingsOf(node).Remove(node);
+        var newNode = new PageNodeViewModel(_pages, moved, newParent, hadChildren);
+        newSiblings.Add(newNode);
+
+        if (newParent is not null)
+            newParent.IsExpanded = true;
+        SelectedPage = newNode;
+    }
+
+    private ObservableCollection<PageNodeViewModel> SiblingsOf(PageNodeViewModel node) =>
+        node.Parent?.Children ?? RootPages;
+
+    // ---------- Reveal (search, trash) ----------
+
+    /// <summary>
+    /// Expands the tree down to a page and selects it (its ancestors may not be loaded yet).
+    /// Returns false if the page isn't in the tree (e.g. it was deleted).
+    /// </summary>
+    public async Task<bool> RevealAsync(Guid pageId)
+    {
+        var path = await Task.Run(() => _pages.GetPathAsync(pageId));
+
+        IList<PageNodeViewModel> level = RootPages;
+        PageNodeViewModel? node = null;
+        foreach (var id in path)
+        {
+            if (node is not null)
+            {
+                await node.EnsureChildrenLoadedAsync();
+                node.IsExpanded = true;
+                level = node.Children;
+            }
+
+            node = level.FirstOrDefault(n => n.Id == id);
+            if (node is null)
+                return false;
+        }
+
+        SelectedPage = node;
+        return node is not null;
+    }
+
+    /// <summary>After a restore: reload the tree (the page may come back anywhere) and show the page.</summary>
+    internal async Task ShowRestoredPageAsync(Guid pageId)
+    {
+        await LoadCommand.ExecuteAsync(null);
+        await RevealAsync(pageId);
     }
 }

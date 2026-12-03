@@ -10,6 +10,21 @@
              x:DataType="vm:PageEditorViewModel">
 
     <UserControl.Styles>
+        <!-- The page title: a big borderless TextBox -->
+        <Style Selector="TextBox.title">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="2,0" />
+            <Setter Property="Margin" Value="0,0,0,16" />
+            <Setter Property="FontSize" Value="32" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBox.title:pointerover /template/ Border#PART_BorderElement, TextBox.title:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
         <!-- Blocks are TextBoxes that look like plain text: no border, no background -->
         <Style Selector="TextBox.block">
             <Setter Property="Background" Value="Transparent" />
@@ -146,12 +161,12 @@
         <!-- Content column: comfortable reading width, left-aligned like Notion -->
         <StackPanel Margin="48,40,48,120" MaxWidth="760" HorizontalAlignment="Left" Spacing="2">
 
-            <TextBlock Text="{Binding Page.Title}"
-                       Margin="2,0,0,16"
-                       FontSize="32"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap"
-                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+            <!-- Page title: editable; Enter or Down continues in the first block -->
+            <TextBox Classes="title"
+                     Text="{Binding Title, Mode=TwoWay}"
+                     PlaceholderText="Untitled"
+                     behaviors:FocusRequest.Caret="{Binding TitleFocusCaret, Mode=TwoWay}"
+                     behaviors:BlockKeyboard.Handler="{Binding TitleKeys}" />
 
             <ItemsControl ItemsSource="{Binding Blocks}">
                 <!-- Virtualizing: only blocks visible in the ScrollViewer get controls -->
@@ -323,7 +338,7 @@
                        FontSize="12"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                       Text="Enter: new block (in code: new line)  ·  Shift+Enter: line break  ·  /: change block type  ·  Backspace at start: back to text, or merge with block above  ·  ↑ ↓: move between blocks  ·  Tables: Tab to next cell, right-click for rows/columns" />
+                       Text="Enter: new block (in code: new line)  ·  Shift+Enter: line break  ·  /: change block type  ·  Backspace at start: back to text, or merge with block above  ·  ↑ ↓: move between blocks  ·  Alt+↑ ↓: move a block  ·  Ctrl+K: search  ·  Tables: Tab to next cell, right-click for rows/columns" />
         </StackPanel>
     </ScrollViewer>
 

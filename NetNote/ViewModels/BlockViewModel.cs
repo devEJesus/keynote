@@ -24,6 +24,9 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
     private readonly SemaphoreSlim _saveLock = new(1, 1);
     private CancellationTokenSource? _pendingSave;
 
+    // True from an edit until the save that includes it starts; tells FlushAsync whether to save
+    private bool _hasUnsavedChanges;
+
     // Esc closes the "/" menu until the text no longer starts with "/"
     private bool _slashMenuDismissed;
     private int _highlightedIndex;
@@ -365,6 +368,8 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
 
     private void ScheduleSave()
     {
+        _hasUnsavedChanges = true;
+
         // Restart the countdown: only the last edit in a burst of typing gets saved
         _pendingSave?.Cancel();
         _pendingSave = new CancellationTokenSource();
@@ -381,12 +386,32 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
         }
         catch (OperationCanceledException)
         {
-            return; // the user typed again; that newer edit will save instead
+            return; // the user typed again (that newer edit will save), or a flush saved already
         }
 
+        await SaveNowAsync();
+    }
+
+    /// <summary>
+    /// Saves right away if there are unsaved edits, e.g. when the app is closing.
+    /// Without this, anything typed in the last half second before quitting would be lost.
+    /// </summary>
+    internal async Task FlushAsync()
+    {
+        _pendingSave?.Cancel();
+        await SaveNowAsync();
+    }
+
+    private async Task SaveNowAsync()
+    {
         await _saveLock.WaitAsync();
         try
         {
+            if (!_hasUnsavedChanges)
+                return; // already saved (or the block was deleted)
+
+            _hasUnsavedChanges = false;
+
             // The latest state, read on the UI thread
             if (IsTable)
             {
@@ -413,6 +438,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
     {
         _pendingSave?.Cancel();
         await _saveLock.WaitAsync();
+        _hasUnsavedChanges = false; // the block is going away: nothing left to save
         _saveLock.Release();
     }
 

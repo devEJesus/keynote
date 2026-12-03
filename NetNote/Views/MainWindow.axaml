@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetNote.ViewModels"
         xmlns:views="using:NetNote.Views"
+        xmlns:behaviors="using:NetNote.Views.Behaviors"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="650"
@@ -11,6 +12,32 @@
         Title="NetNote"
         Width="1000" Height="650"
         MinWidth="600" MinHeight="400">
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+K" Command="{Binding Search.OpenCommand}" />
+    </Window.KeyBindings>
+
+    <Window.Styles>
+        <!-- Search results: like the "/" menu rows -->
+        <Style Selector="Button.result">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Focusable" Value="False" /> <!-- keep typing in the search box -->
+        </Style>
+        <Style Selector="Button.result.highlighted">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <!-- Dimmed backdrop behind the search box; clicking it closes the search -->
+        <Style Selector="Button.backdrop">
+            <Setter Property="Background" Value="#55000000" />
+        </Style>
+        <Style Selector="Button.backdrop:pointerover /template/ ContentPresenter, Button.backdrop:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#55000000" />
+        </Style>
+    </Window.Styles>
 
     <!-- Two columns: resizable sidebar (within limits), content takes the rest -->
     <Grid>
@@ -24,7 +51,23 @@
                 Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 BorderThickness="0,0,1,0">
-            <views:SidebarView DataContext="{Binding Sidebar}" />
+            <DockPanel>
+                <Button DockPanel.Dock="Top"
+                        Command="{Binding Search.OpenCommand}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Margin="8,10,8,0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="Ctrl+K" FontSize="11" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <TextBlock Text="&#x1F50D;  Search" />
+                    </DockPanel>
+                </Button>
+                <views:SidebarView DataContext="{Binding Sidebar}" />
+            </DockPanel>
         </Border>
 
         <!-- Drag handle for the sidebar width. It sits invisibly on top of the sidebar's right edge
@@ -52,6 +95,62 @@
             <Panel IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <views:PageEditorView DataContext="{Binding Editor}" />
             </Panel>
+        </Panel>
+
+        <!-- Search (Ctrl+K): over the whole window -->
+        <Panel Grid.Column="0" Grid.ColumnSpan="2" IsVisible="{Binding Search.IsOpen}">
+            <Button Classes="backdrop"
+                    Command="{Binding Search.CloseCommand}"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    BorderThickness="0"
+                    CornerRadius="0" />
+
+            <Border VerticalAlignment="Top"
+                    HorizontalAlignment="Center"
+                    Width="560"
+                    Margin="16,80,16,16"
+                    Padding="8"
+                    CornerRadius="8"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    BoxShadow="0 8 24 0 #44000000">
+                <StackPanel Spacing="6">
+                    <TextBox Text="{Binding Search.Query, Mode=TwoWay}"
+                             PlaceholderText="Search pages and text..."
+                             FontSize="16"
+                             behaviors:FocusRequest.Caret="{Binding Search.FocusCaret, Mode=TwoWay}"
+                             behaviors:BlockKeyboard.Handler="{Binding Search}" />
+
+                    <TextBlock IsVisible="{Binding Search.HasNoResults}"
+                               Text="No results"
+                               Margin="10,6"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+
+                    <ScrollViewer MaxHeight="420">
+                        <ItemsControl ItemsSource="{Binding Search.Results}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="vm:SearchResultViewModel">
+                                    <Button Classes="result"
+                                            Classes.highlighted="{Binding IsHighlighted}"
+                                            Command="{Binding ChooseCommand}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding PageTitle}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Snippet}"
+                                                       IsVisible="{Binding Snippet, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                       FontSize="12"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
         </Panel>
 
     </Grid>

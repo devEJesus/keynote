@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetNote.Core.Enums;
 using NetNote.Core.Services;
@@ -13,7 +15,22 @@ namespace NetNote.ViewModels;
 /// </summary>
 public partial class PageEditorViewModel : ViewModelBase
 {
+    private static readonly TimeSpan TitleSaveDelay = TimeSpan.FromMilliseconds(500);
+
+    // Same value as FocusRequest.SelectAll in the view: "focus and select all the text"
+    private const int SelectAllCaret = -1;
+
     private readonly BlockService _blocks;
+    private readonly PageService _pages;
+    private readonly bool _initialized;
+
+    // Title saving: debounced like block text, one save at a time
+    private readonly SemaphoreSlim _titleSaveLock = new(1, 1);
+    private CancellationTokenSource? _pendingTitleSave;
+    private bool _titleHasUnsavedChanges;
+
+    // True while Title and Page.Title are being copied into each other (stops them echoing back and forth)
+    private bool _syncingTitle;
 
     // True while a split/merge/convert is being saved: further structural keys are ignored meanwhile,
     // so two quick Enters can't interleave and leave the list out of order
@@ -30,16 +47,152 @@ public partial class PageEditorViewModel : ViewModelBase
     /// <summary>True when the page has no blocks yet; the view shows a hint.</summary>
     public bool IsEmpty => Blocks.Count == 0;
 
-    public PageEditorViewModel(BlockService blocks, IDialogService dialogs, PageNodeViewModel page)
+    /// <summary>The editable page title. Typing updates the sidebar right away and saves shortly after.</summary>
+    [ObservableProperty] public partial string Title { get; set; }
+
+    /// <summary>Set to focus the title (see FocusRequest).</summary>
+    [ObservableProperty] public partial int? TitleFocusCaret { get; set; }
+
+    /// <summary>Keys in the title box: Enter / Down go to the first block.</summary>
+    public IBlockKeyHandler TitleKeys { get; }
+
+    public PageEditorViewModel(BlockService blocks, PageService pages, IDialogService dialogs, PageNodeViewModel page)
     {
         _blocks = blocks;
+        _pages = pages;
         Dialogs = dialogs;
         Page = page;
+        Title = page.Title;
+        TitleKeys = new TitleKeyHandler(this);
+
         Blocks.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(IsEmpty));
             RenumberLists(); // inserting or removing a block can change list numbers below it
         };
+
+        // A rename from the sidebar shows up in the title
+        Page.PropertyChanged += OnPagePropertyChanged;
+        _initialized = true;
+    }
+
+    /// <summary>
+    /// Stops listening to the page node. The node lives on in the sidebar; without this,
+    /// every editor ever opened would stay in memory through its event subscription.
+    /// </summary>
+    public void Close() => Page.PropertyChanged -= OnPagePropertyChanged;
+
+    /// <summary>For a new page: focus the title with its text selected, so typing replaces it.</summary>
+    public void StartWriting() => TitleFocusCaret = SelectAllCaret;
+
+    /// <summary>Focuses a block (e.g. a search hit), with the caret at its start.</summary>
+    public void FocusBlock(Guid blockId)
+    {
+        if (Blocks.FirstOrDefault(b => b.Id == blockId) is { HasText: true } block)
+            block.RequestFocus(0);
+    }
+
+    // ---------- Title ----------
+
+    private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(PageNodeViewModel.Title) || _syncingTitle)
+            return;
+
+        _syncingTitle = true;
+        Title = Page.Title;
+        _syncingTitle = false;
+    }
+
+    partial void OnTitleChanged(string value)
+    {
+        if (!_initialized || _syncingTitle)
+            return;
+
+        // Show it in the sidebar while typing
+        _syncingTitle = true;
+        Page.Title = value;
+        _syncingTitle = false;
+
+        _titleHasUnsavedChanges = true;
+        _pendingTitleSave?.Cancel();
+        _pendingTitleSave = new CancellationTokenSource();
+        SaveTitleLater(_pendingTitleSave.Token);
+    }
+
+    // async void: nothing awaits it; errors reach the app's error handler (see BlockViewModel.SaveLater)
+    private async void SaveTitleLater(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TitleSaveDelay, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await SaveTitleAsync(applySavedTitle: false);
+    }
+
+    /// <summary>
+    /// Saves the title if it changed. With <paramref name="applySavedTitle"/>, the title shown is replaced by the
+    /// saved one (the service trims it, and gives an empty title the default). That's only done when the user
+    /// leaves the title (Enter, focus lost), never while typing: it would remove a space they just typed.
+    /// </summary>
+    private async Task SaveTitleAsync(bool applySavedTitle)
+    {
+        await _titleSaveLock.WaitAsync();
+        try
+        {
+            if (!_titleHasUnsavedChanges)
+                return;
+
+            _titleHasUnsavedChanges = false;
+            var title = Title;
+            var saved = await Task.Run(() => _pages.RenameAsync(Page.Id, title));
+
+            if (applySavedTitle && Title == title && saved.Title != title)
+                Title = saved.Title; // saved again by OnTitleChanged: a no-op for the service
+        }
+        finally
+        {
+            _titleSaveLock.Release();
+        }
+    }
+
+    /// <summary>Leaving the title: save now and show the saved (normalized) title.</summary>
+    [RelayCommand]
+    private Task CommitTitleAsync()
+    {
+        _pendingTitleSave?.Cancel();
+        return SaveTitleAsync(applySavedTitle: true);
+    }
+
+    /// <summary>Enter or Down in the title: continue in the first block (creating one on an empty page).</summary>
+    [RelayCommand]
+    private async Task GoToFirstBlockAsync()
+    {
+        await CommitTitleAsync();
+
+        if (!FocusNeighbor(-1, step: +1, caret: 0))
+            await AddBlockAsync();
+    }
+
+    private sealed class TitleKeyHandler(PageEditorViewModel editor) : IBlockKeyHandler
+    {
+        public bool OnKey(BlockKey key, BlockCaret caret)
+        {
+            if (key == BlockKey.Enter || (key == BlockKey.Down && caret.OnLastLine))
+            {
+                editor.GoToFirstBlockCommand.Execute(null);
+                return true;
+            }
+
+            return false;
+        }
+
+        public void OnFocusLost() => editor.CommitTitleCommand.Execute(null);
     }
 
     /// <summary>
@@ -55,6 +208,13 @@ public partial class PageEditorViewModel : ViewModelBase
             if (block.IsNumbered)
                 block.ListNumber = number;
         }
+    }
+
+    /// <summary>Saves the title's and every block's pending edits right away (app closing, page switch).</summary>
+    public Task FlushAsync()
+    {
+        _pendingTitleSave?.Cancel();
+        return Task.WhenAll(Blocks.Select(block => block.FlushAsync()).Append(SaveTitleAsync(applySavedTitle: false)));
     }
 
     [RelayCommand]
@@ -127,10 +287,17 @@ public partial class PageEditorViewModel : ViewModelBase
                 return true;
 
             case BlockKey.Up when caret.OnFirstLine:
-                return FocusNeighbor(index, step: -1, caret: int.MaxValue);
+                if (!FocusNeighbor(index, step: -1, caret: int.MaxValue))
+                    TitleFocusCaret = int.MaxValue; // nothing above: go up into the title
+                return true;
 
             case BlockKey.Down when caret.OnLastLine:
                 return FocusNeighbor(index, step: +1, caret: 0);
+
+            case BlockKey.MoveUp or BlockKey.MoveDown:
+                if (!_busy)
+                    MoveBlockCommand.Execute(new BlockMove(block, key == BlockKey.MoveUp ? -1 : +1, caret.Index));
+                return true;
 
             default:
                 return false;
@@ -155,6 +322,35 @@ public partial class PageEditorViewModel : ViewModelBase
     // ---------- Structural edits ----------
 
     public sealed record BlockSplit(BlockViewModel Block, int CaretIndex);
+    public sealed record BlockMove(BlockViewModel Block, int Direction, int CaretIndex);
+
+    /// <summary>Alt+Up / Alt+Down: swap the block with its neighbour.</summary>
+    [RelayCommand]
+    private async Task MoveBlockAsync(BlockMove move)
+    {
+        var block = move.Block;
+        var index = Blocks.IndexOf(block);
+        var target = index + move.Direction;
+        if (target < 0 || target >= Blocks.Count)
+            return;
+
+        // Where it goes, expressed as "after which block" (null = to the top)
+        Guid? afterId = move.Direction < 0
+            ? target > 0 ? Blocks[target - 1].Id : null
+            : Blocks[target].Id;
+
+        _busy = true;
+        try
+        {
+            await Task.Run(() => _blocks.MoveAfterAsync(block.Id, afterId));
+            Blocks.Move(index, target);
+            block.RequestFocus(move.CaretIndex); // its control may have been recreated: focus it again
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     /// <summary>Enter: the text after the caret moves into a new block below.</summary>
     [RelayCommand]

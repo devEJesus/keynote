@@ -9,6 +9,46 @@
              x:DataType="vm:SidebarViewModel">
 
     <DockPanel>
+        <!-- Trash: opens a list of deleted pages to restore -->
+        <Button DockPanel.Dock="Bottom"
+                Content="&#x1F5D1;  Trash"
+                Command="{Binding Trash.LoadCommand}"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                Margin="8"
+                Background="Transparent"
+                BorderThickness="0"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+            <Button.Flyout>
+                <Flyout Placement="RightEdgeAlignedBottom">
+                    <StackPanel x:DataType="vm:TrashViewModel" DataContext="{Binding Trash}" Width="280" Spacing="4">
+                        <TextBlock Text="Trash" FontWeight="SemiBold" Margin="4,0,0,4" />
+                        <TextBlock IsVisible="{Binding IsEmpty}"
+                                   Text="The trash is empty."
+                                   Margin="4"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <ScrollViewer MaxHeight="360">
+                            <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:TrashItemViewModel">
+                                        <DockPanel Margin="4,2">
+                                            <Button DockPanel.Dock="Right" Content="Restore"
+                                                    Command="{Binding RestoreCommand}" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding DeletedText}" FontSize="11"
+                                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+
         <!-- Header: title + new page button -->
         <DockPanel DockPanel.Dock="Top" Margin="16,12,8,8">
             <Button DockPanel.Dock="Right"
@@ -25,13 +65,17 @@
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
         </DockPanel>
 
+        <!-- Drag a page onto another to nest it; onto empty space to move it to the top level -->
         <TreeView ItemsSource="{Binding RootPages}"
                   SelectedItem="{Binding SelectedPage, Mode=TwoWay}"
+                  behaviors:PageDragDrop.Handler="{Binding}"
                   Margin="4,0">
 
             <TreeView.KeyBindings>
                 <KeyBinding Gesture="F2" Command="{Binding RenamePageCommand}" />
                 <KeyBinding Gesture="Delete" Command="{Binding DeletePageCommand}" />
+                <KeyBinding Gesture="Alt+Up" Command="{Binding MovePageUpCommand}" />
+                <KeyBinding Gesture="Alt+Down" Command="{Binding MovePageDownCommand}" />
             </TreeView.KeyBindings>
 
             <!-- Right-click menu. Its DataContext is the SidebarViewModel (inherited from the TreeView),
@@ -43,6 +87,9 @@
                     <Separator />
                     <MenuItem Header="Rename" InputGesture="F2" Command="{Binding RenamePageCommand}" />
                     <MenuItem Header="Delete" InputGesture="Delete" Command="{Binding DeletePageCommand}" />
+                    <Separator />
+                    <MenuItem Header="Move up" InputGesture="Alt+Up" Command="{Binding MovePageUpCommand}" />
+                    <MenuItem Header="Move down" InputGesture="Alt+Down" Command="{Binding MovePageDownCommand}" />
                 </ContextMenu>
             </TreeView.ContextMenu>
 

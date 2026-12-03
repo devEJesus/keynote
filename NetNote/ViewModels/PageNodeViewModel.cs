@@ -121,7 +121,7 @@ public partial class PageNodeViewModel : ViewModelBase
         return node;
     }
 
-    private Task EnsureChildrenLoadedAsync() => _loadChildrenTask ??= LoadChildrenCoreAsync();
+    internal Task EnsureChildrenLoadedAsync() => _loadChildrenTask ??= LoadChildrenCoreAsync();
 
     private async Task LoadChildrenCoreAsync()
     {
