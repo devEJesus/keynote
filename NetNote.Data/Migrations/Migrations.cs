@@ -59,6 +59,52 @@ internal static class Migrations
         // 3: per-type block data (todo checked, heading level, image source) as JSON
         """
         ALTER TABLE blocks ADD COLUMN props TEXT NOT NULL DEFAULT '{}';
+        """,
+
+        // 4: full-text search over page titles and block text (FTS5), kept up to date by triggers
+        """
+        CREATE VIRTUAL TABLE search USING fts5(
+            kind UNINDEXED,     -- 'page' or 'block'
+            item_id UNINDEXED,  -- page id or block id
+            page_id UNINDEXED,  -- the page to open
+            text,
+            tokenize = 'unicode61 remove_diacritics 2'  -- case- and accent-insensitive: "cafe" finds "Café"
+        );
+
+        -- The searchable text of a block: its content, or for tables every cell (the strings in props.rows)
+        CREATE VIEW block_search_text AS
+        SELECT b.id, b.page_id,
+               CASE WHEN b.type = 'Table'
+                    THEN (SELECT group_concat(value, ' ') FROM json_tree(b.props, '$.rows') WHERE type = 'text')
+                    ELSE b.content END AS text
+        FROM blocks b
+        WHERE b.deleted_at IS NULL;
+
+        -- Fill the index with what already exists
+        INSERT INTO search (kind, item_id, page_id, text)
+        SELECT 'page', id, id, title FROM pages WHERE deleted_at IS NULL;
+        INSERT INTO search (kind, item_id, page_id, text)
+        SELECT 'block', id, page_id, text FROM block_search_text WHERE text <> '';
+
+        -- Keep it up to date: re-index a row whenever it's written (soft deletes just drop it)
+        CREATE TRIGGER pages_search_insert AFTER INSERT ON pages BEGIN
+            INSERT INTO search (kind, item_id, page_id, text)
+            SELECT 'page', new.id, new.id, new.title WHERE new.deleted_at IS NULL;
+        END;
+        CREATE TRIGGER pages_search_update AFTER UPDATE ON pages BEGIN
+            DELETE FROM search WHERE kind = 'page' AND item_id = old.id;
+            INSERT INTO search (kind, item_id, page_id, text)
+            SELECT 'page', new.id, new.id, new.title WHERE new.deleted_at IS NULL;
+        END;
+        CREATE TRIGGER blocks_search_insert AFTER INSERT ON blocks BEGIN
+            INSERT INTO search (kind, item_id, page_id, text)
+            SELECT 'block', id, page_id, text FROM block_search_text WHERE id = new.id AND text <> '';
+        END;
+        CREATE TRIGGER blocks_search_update AFTER UPDATE ON blocks BEGIN
+            DELETE FROM search WHERE kind = 'block' AND item_id = old.id;
+            INSERT INTO search (kind, item_id, page_id, text)
+            SELECT 'block', id, page_id, text FROM block_search_text WHERE id = new.id AND text <> '';
+        END;
         """
     ];
 }

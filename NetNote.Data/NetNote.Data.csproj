@@ -16,4 +16,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Tests may use internal types (e.g. the migration list) -->
+    <InternalsVisibleTo Include="NetNote.Tests" />
+  </ItemGroup>
+
 </Project>

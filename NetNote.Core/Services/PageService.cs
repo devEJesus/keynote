@@ -70,6 +70,88 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
         await pages.UpdateAsync(deleted, ct);
     }
 
+    /// <summary>
+    /// Moves a page under a new parent (null = top level), right after <paramref name="afterSiblingId"/>
+    /// (null = as the first child). A page can't be moved into itself or into one of its own subpages.
+    /// </summary>
+    public async Task<Page> MoveAsync(Guid id, Guid? newParentId, Guid? afterSiblingId, CancellationToken ct = default)
+    {
+        var page = await GetExistingAsync(id, ct);
+
+        if (newParentId is { } parentId)
+        {
+            await GetExistingAsync(parentId, ct);
+            if (await pages.IsDescendantOrSelfAsync(parentId, id, ct))
+                throw new InvalidOperationException("A page can't be moved into itself or its own subpages.");
+        }
+
+        string? previousKey = null;
+        if (afterSiblingId is { } siblingId)
+        {
+            var sibling = await GetExistingAsync(siblingId, ct);
+            if (sibling.ParentId != newParentId)
+                throw new InvalidOperationException($"Page {siblingId} is not under the target parent.");
+            if (siblingId == id)
+                return page; // "after itself": already there
+
+            previousKey = sibling.SortKey;
+        }
+
+        // "" asks for the first key, so a null sibling means "before everything"
+        var nextKey = await pages.GetNextSortKeyAsync(newParentId, previousKey ?? "", ct);
+        if (nextKey == page.SortKey && page.ParentId == newParentId)
+            return page; // the next key is this page itself: it's already in that spot
+
+        var moved = page with
+        {
+            ParentId = newParentId,
+            SortKey = SortKey.Between(previousKey, nextKey),
+            UpdatedAt = clock.UtcNow,
+            DeviceId = device.Id
+        };
+        await pages.UpdateAsync(moved, ct);
+        return moved;
+    }
+
+    /// <summary>Ids from the top-level ancestor down to the page (used to reveal a page in the tree).</summary>
+    public Task<IReadOnlyList<Guid>> GetPathAsync(Guid id, CancellationToken ct = default) =>
+        pages.GetPathAsync(id, ct);
+
+    /// <summary>Pages in the trash (deleted), most recently deleted first.</summary>
+    public Task<IReadOnlyList<Page>> GetTrashAsync(CancellationToken ct = default) =>
+        pages.GetDeletedAsync(ct);
+
+    /// <summary>
+    /// Takes a page out of the trash; its subpages come back with it.
+    /// If its parent is gone (deleted), it's restored at the top level instead.
+    /// </summary>
+    public async Task<Page> RestoreAsync(Guid id, CancellationToken ct = default)
+    {
+        var page = await pages.GetByIdAsync(id, ct)
+                   ?? throw new InvalidOperationException($"Page {id} does not exist.");
+        if (!page.IsDeleted)
+            return page;
+
+        var parentId = page.ParentId;
+        var sortKey = page.SortKey;
+        if (parentId is { } pid && await pages.GetByIdAsync(pid, ct) is not { IsDeleted: false })
+        {
+            parentId = null;
+            sortKey = SortKey.After(await pages.GetLastSortKeyAsync(null, ct));
+        }
+
+        var restored = page with
+        {
+            ParentId = parentId,
+            SortKey = sortKey,
+            DeletedAt = null,
+            UpdatedAt = clock.UtcNow,
+            DeviceId = device.Id
+        };
+        await pages.UpdateAsync(restored, ct);
+        return restored;
+    }
+
     private async Task<Page> GetExistingAsync(Guid id, CancellationToken ct)
     {
         var page = await pages.GetByIdAsync(id, ct);

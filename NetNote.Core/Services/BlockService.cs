@@ -61,6 +61,40 @@ public sealed class BlockService(
         return block;
     }
 
+    /// <summary>
+    /// Moves a block among its siblings: right after <paramref name="afterBlockId"/>,
+    /// or to the top when it's null. Returns the saved block.
+    /// </summary>
+    public async Task<Block> MoveAfterAsync(Guid id, Guid? afterBlockId, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+        if (afterBlockId == id)
+            return block;
+
+        string? previousKey = null;
+        if (afterBlockId is { } afterId)
+        {
+            var after = await GetExistingAsync(afterId, ct);
+            if (after.PageId != block.PageId || after.ParentBlockId != block.ParentBlockId)
+                throw new InvalidOperationException("Blocks can only be reordered among their siblings.");
+            previousKey = after.SortKey;
+        }
+
+        // "" asks for the first key, so a null "after" means "before everything"
+        var nextKey = await blocks.GetNextSortKeyAsync(block.PageId, block.ParentBlockId, previousKey ?? "", ct);
+        if (nextKey == block.SortKey)
+            return block; // already right there
+
+        var moved = block with
+        {
+            SortKey = SortKey.Between(previousKey, nextKey),
+            UpdatedAt = clock.UtcNow,
+            DeviceId = device.Id
+        };
+        await blocks.UpdateAsync(moved, ct);
+        return moved;
+    }
+
     /// <summary>Replaces a block's text and returns the saved version.</summary>
     public async Task<Block> UpdateContentAsync(Guid id, string? content, CancellationToken ct = default)
     {

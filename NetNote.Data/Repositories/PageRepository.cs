@@ -53,6 +53,48 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             new { ParentId = parentId }, cancellationToken: ct)).ConfigureAwait(false);
     }
 
+    public async Task<string?> GetNextSortKeyAsync(Guid? parentId, string sortKey, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        // Deleted pages included, same reason as GetLastSortKeyAsync
+        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT MIN(sort_key) FROM pages WHERE parent_id IS @ParentId AND sort_key > @SortKey",
+            new { ParentId = parentId, SortKey = sortKey }, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetPathAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        // Walk up parent_id from the page; depth 0 = the page itself, so the highest depth is the root
+        var ids = await connection.QueryAsync<Guid>(new CommandDefinition(
+            """
+            WITH RECURSIVE chain(id, parent_id, depth) AS (
+                SELECT id, parent_id, 0 FROM pages WHERE id = @Id
+                UNION ALL
+                SELECT p.id, p.parent_id, c.depth + 1
+                FROM pages p
+                JOIN chain c ON p.id = c.parent_id
+            )
+            SELECT id FROM chain ORDER BY depth DESC
+            """,
+            new { Id = id }, cancellationToken: ct)).ConfigureAwait(false);
+
+        return ids.AsList();
+    }
+
+    public async Task<IReadOnlyList<Page>> GetDeletedAsync(CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        var pages = await connection.QueryAsync<Page>(new CommandDefinition(
+            $"SELECT {SelectColumns} FROM pages WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
+            cancellationToken: ct)).ConfigureAwait(false);
+
+        return pages.AsList();
+    }
+
     /// <summary>True if <paramref name="candidateId"/> is <paramref name="ancestorId"/> or lives inside it.</summary>
     public async Task<bool> IsDescendantOrSelfAsync(Guid candidateId, Guid ancestorId, CancellationToken ct = default)
     {

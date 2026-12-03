@@ -24,6 +24,7 @@ public static class DataServiceCollectionExtensions
         // so a singleton is fine.
         services.AddSingleton<IPageRepository, PageRepository>();
         services.AddSingleton<IBlockRepository, BlockRepository>();
+        services.AddSingleton<ISearchRepository, SearchRepository>();
 
         // Files (images, ...) live in a "files" folder next to the database
         var filesDirectory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath))!, "files");

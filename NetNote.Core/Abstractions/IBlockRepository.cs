@@ -16,7 +16,7 @@ public interface IBlockRepository
     Task<string?> GetLastSortKeyAsync(Guid pageId, Guid? parentBlockId, CancellationToken ct = default);
 
     /// <summary>The smallest sort key after <paramref name="sortKey"/> among the same siblings,
-    /// including deleted blocks. Null if <paramref name="sortKey"/> is the last one.</summary>
+    /// including deleted blocks. Null if <paramref name="sortKey"/> is the last one. Pass "" to get the first key.</summary>
     Task<string?> GetNextSortKeyAsync(Guid pageId, Guid? parentBlockId, string sortKey, CancellationToken ct = default);
 
     /// <summary>Saves a new block and records the change.</summary>

@@ -14,6 +14,16 @@ public interface IPageRepository
     /// <summary>The highest sort key under a parent (including deleted pages), or null if there are none.</summary>
     Task<string?> GetLastSortKeyAsync(Guid? parentId, CancellationToken ct = default);
 
+    /// <summary>The smallest sort key after <paramref name="sortKey"/> under a parent (including deleted pages),
+    /// or null if there is none. Pass "" to get the first key.</summary>
+    Task<string?> GetNextSortKeyAsync(Guid? parentId, string sortKey, CancellationToken ct = default);
+
+    /// <summary>Ids from the top-level ancestor down to the page itself (the page is last).</summary>
+    Task<IReadOnlyList<Guid>> GetPathAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Deleted pages, most recently deleted first.</summary>
+    Task<IReadOnlyList<Page>> GetDeletedAsync(CancellationToken ct = default);
+
     /// <summary>True if <paramref name="candidateId"/> is <paramref name="ancestorId"/> or is nested inside it.</summary>
     Task<bool> IsDescendantOrSelfAsync(Guid candidateId, Guid ancestorId, CancellationToken ct = default);
 
