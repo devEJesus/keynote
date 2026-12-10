@@ -157,14 +157,20 @@ public sealed class BlockService(
         return await UpdatePropsAsync(block, block.Props with { Level = level }, ct);
     }
 
-    /// <summary>Soft-deletes a block (sets DeletedAt). Nested blocks are left as they are.</summary>
+    /// <summary>
+    /// Soft-deletes a block and everything nested in it (all get the same DeletedAt,
+    /// which is how <see cref="RestoreAsync"/> knows what was deleted together).
+    /// </summary>
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
-        var block = await GetExistingAsync(id, ct);
+        await GetExistingAsync(id, ct);
         var now = clock.UtcNow;
 
-        var deleted = block with { DeletedAt = now, UpdatedAt = now, DeviceId = device.Id };
-        await blocks.UpdateAsync(deleted, ct);
+        foreach (var block in await blocks.GetSubtreeAsync(id, ct))
+        {
+            if (!block.IsDeleted)
+                await blocks.UpdateAsync(block with { DeletedAt = now, UpdatedAt = now, DeviceId = device.Id }, ct);
+        }
     }
 
     /// <summary>
@@ -197,6 +203,14 @@ public sealed class BlockService(
             DeviceId = device.Id
         };
         await blocks.UpdateAsync(restored, ct);
+
+        // Nested blocks deleted together with it come back too (ones deleted earlier on their own stay deleted)
+        foreach (var nested in await blocks.GetSubtreeAsync(id, ct))
+        {
+            if (nested.Id != id && nested.DeletedAt == block.DeletedAt)
+                await blocks.UpdateAsync(nested with { DeletedAt = null, UpdatedAt = now, DeviceId = device.Id }, ct);
+        }
+
         return restored;
     }
 
@@ -248,6 +262,129 @@ public sealed class BlockService(
         var copy = rows.Select(row => row.Select(cell => cell ?? "").ToArray()).ToArray();
         return await UpdatePropsAsync(block, block.Props with { Rows = copy }, ct);
     }
+
+    // ---------- Nesting ----------
+
+    /// <summary>
+    /// Tab: nests a block under the block right above it at the same level (as its last child).
+    /// Its own nested blocks come along. Fails if there's no block above at the same level.
+    /// </summary>
+    public async Task<Block> IndentAsync(Guid id, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+        var siblings = await SiblingsAsync(block, ct);
+        var previous = siblings.LastOrDefault(b => string.CompareOrdinal(b.SortKey, block.SortKey) < 0)
+                       ?? throw new InvalidOperationException("There is no block above to nest this one under.");
+
+        var lastKey = await blocks.GetLastSortKeyAsync(block.PageId, previous.Id, ct);
+        return await SetPositionAsync(block, previous.Id, SortKey.After(lastKey), ct);
+    }
+
+    /// <summary>
+    /// Shift+Tab: moves a nested block one level up, right after the block it was in.
+    /// The blocks that came after it at its old level become its children, so nothing changes place on screen.
+    /// </summary>
+    public async Task<Block> OutdentAsync(Guid id, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+        if (block.ParentBlockId is not { } parentId)
+            throw new InvalidOperationException("The block is not nested.");
+
+        var parent = await GetExistingAsync(parentId, ct);
+        var following = (await SiblingsAsync(block, ct))
+            .Where(b => string.CompareOrdinal(b.SortKey, block.SortKey) > 0)
+            .ToList();
+
+        // The following siblings go after the block's own children, in their order
+        var key = await blocks.GetLastSortKeyAsync(block.PageId, block.Id, ct);
+        foreach (var sibling in following)
+        {
+            key = SortKey.After(key);
+            await SetPositionAsync(sibling, block.Id, key, ct);
+        }
+
+        var nextKey = await blocks.GetNextSortKeyAsync(block.PageId, parent.ParentBlockId, parent.SortKey, ct);
+        return await SetPositionAsync(block, parent.ParentBlockId, SortKey.Between(parent.SortKey, nextKey), ct);
+    }
+
+    /// <summary>
+    /// Moves a block (with what's nested in it) under another parent (null = top level), right after
+    /// <paramref name="afterBlockId"/> among that parent's children, or first when it's null.
+    /// </summary>
+    public async Task<Block> MoveAsync(Guid id, Guid? parentBlockId, Guid? afterBlockId, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+
+        if (parentBlockId is { } parentId)
+        {
+            var parent = await GetExistingAsync(parentId, ct);
+            if (parent.PageId != block.PageId)
+                throw new InvalidOperationException("Blocks can only be moved within their page.");
+            if ((await blocks.GetSubtreeAsync(id, ct)).Any(b => b.Id == parentId))
+                throw new InvalidOperationException("A block can't be moved into itself.");
+        }
+
+        string? previousKey = null;
+        if (afterBlockId is { } afterId)
+        {
+            var after = await GetExistingAsync(afterId, ct);
+            if (after.PageId != block.PageId || after.ParentBlockId != parentBlockId)
+                throw new InvalidOperationException("The block to insert after must be a child of the new parent.");
+            previousKey = after.SortKey;
+        }
+
+        var nextKey = await blocks.GetNextSortKeyAsync(block.PageId, parentBlockId, previousKey ?? "", ct);
+        if (nextKey == block.SortKey && block.ParentBlockId == parentBlockId)
+            return block; // already right there
+
+        return await SetPositionAsync(block, parentBlockId, SortKey.Between(previousKey, nextKey), ct);
+    }
+
+    /// <summary>Adds a block as the first child of another (Enter on a block that has nested blocks).</summary>
+    public async Task<Block> InsertFirstChildAsync(
+        Guid parentBlockId, BlockType type, string? content = null, CancellationToken ct = default)
+    {
+        EnsureDefined(type);
+
+        var parent = await GetExistingAsync(parentBlockId, ct);
+        var firstKey = await blocks.GetNextSortKeyAsync(parent.PageId, parent.Id, "", ct);
+
+        var block = NewBlock(parent.PageId, parent.Id, type, content, SortKey.Before(firstKey));
+        await blocks.InsertAsync(block, ct);
+        return block;
+    }
+
+    /// <summary>
+    /// Puts blocks back at positions they had before (undo/redo of nesting and moves).
+    /// The positions must come from this page's own earlier state.
+    /// </summary>
+    public async Task SetPositionsAsync(IReadOnlyList<BlockPosition> positions, CancellationToken ct = default)
+    {
+        foreach (var position in positions)
+            await SetPositionAsync(await GetExistingAsync(position.Id, ct), position.ParentBlockId, position.SortKey, ct);
+    }
+
+    private async Task<Block> SetPositionAsync(Block block, Guid? parentBlockId, string sortKey, CancellationToken ct)
+    {
+        if (block.ParentBlockId == parentBlockId && block.SortKey == sortKey)
+            return block;
+
+        var moved = block with
+        {
+            ParentBlockId = parentBlockId,
+            SortKey = sortKey,
+            UpdatedAt = clock.UtcNow,
+            DeviceId = device.Id
+        };
+        await blocks.UpdateAsync(moved, ct);
+        return moved;
+    }
+
+    // The non-deleted blocks at the same level, ordered
+    private async Task<List<Block>> SiblingsAsync(Block block, CancellationToken ct) =>
+        (await blocks.GetByPageAsync(block.PageId, ct))
+            .Where(b => b.ParentBlockId == block.ParentBlockId && b.Id != block.Id)
+            .ToList();
 
     /// <summary>Full path of a stored file, e.g. an image block's <see cref="BlockProps.Source"/>.</summary>
     public string GetFilePath(string storedName) => files.GetFullPath(storedName);

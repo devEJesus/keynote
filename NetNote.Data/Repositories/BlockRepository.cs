@@ -46,6 +46,28 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
         return blocks.AsList();
     }
 
+    public async Task<IReadOnlyList<Block>> GetSubtreeAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        // Recursive query: start at the block, then keep adding the children of what was found
+        var blocks = await connection.QueryAsync<Block>(
+            $"""
+            WITH RECURSIVE subtree(id) AS (
+                SELECT id FROM blocks WHERE id = @Id
+                UNION ALL
+                SELECT b.id FROM blocks b JOIN subtree s ON b.parent_block_id = s.id
+            )
+            SELECT {SelectColumns}
+            FROM blocks
+            WHERE id IN (SELECT id FROM subtree)
+            ORDER BY sort_key
+            """,
+            new { Id = id, ct }).ConfigureAwait(false);
+
+        return blocks.AsList();
+    }
+
     public async Task<string?> GetLastSortKeyAsync(Guid pageId, Guid? parentBlockId, CancellationToken ct = default)
     {
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);

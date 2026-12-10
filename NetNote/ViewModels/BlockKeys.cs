@@ -11,7 +11,9 @@ public enum BlockKey
     MoveUp,     // Alt+Up: move the block up
     MoveDown,   // Alt+Down
     Undo,       // Ctrl+Z (not handled = the TextBox's own text undo)
-    Redo        // Ctrl+Y, Ctrl+Shift+Z
+    Redo,       // Ctrl+Y, Ctrl+Shift+Z
+    Indent,     // Tab: nest under the block above
+    Outdent     // Shift+Tab
 }
 
 /// <summary>Where the caret is in the block's text when a key is pressed.</summary>

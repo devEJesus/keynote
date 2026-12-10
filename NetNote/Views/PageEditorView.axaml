@@ -206,16 +206,19 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:BlockViewModel">
                         <!-- The negative margin puts the handle in the page margin, so the text stays aligned with the title -->
-                        <Grid Classes="blockRow" ColumnDefinitions="24,*" Margin="-24,0,0,0" Background="Transparent">
+                        <Grid Classes="blockRow" ColumnDefinitions="24,Auto,*" Margin="-24,0,0,0" Background="Transparent">
                             <!-- Drop line while dragging a block (BlockDragDrop marks the container) -->
-                            <Border Grid.Column="1" Classes="dropLine" VerticalAlignment="Top" />
-                            <Border Grid.Column="1" Classes="dropLine" VerticalAlignment="Bottom" />
+                            <Border Grid.Column="2" Classes="dropLine" VerticalAlignment="Top" />
+                            <Border Grid.Column="2" Classes="dropLine" VerticalAlignment="Bottom" />
 
                             <!-- Drag handle: shows on hover -->
                             <TextBlock Grid.Column="0" Classes="dragHandle" Text="&#x283F;"
                                        ToolTip.Tip="Drag to move" />
 
-                            <DockPanel Grid.Column="1">
+                            <!-- Nesting: blank space, 24 px per level -->
+                            <Border Grid.Column="1" Width="{Binding IndentWidth}" />
+
+                            <DockPanel Grid.Column="2">
                                 <!-- Marker in front of list items -->
                                 <CheckBox DockPanel.Dock="Left"
                                           IsVisible="{Binding IsTodo}"
@@ -227,7 +230,7 @@
                                 <TextBlock DockPanel.Dock="Left"
                                            Classes="marker"
                                            IsVisible="{Binding IsBulleted}"
-                                           Text="&#x2022;" />
+                                           Text="{Binding BulletSymbol}" />
                                 <TextBlock DockPanel.Dock="Left"
                                            Classes="marker"
                                            IsVisible="{Binding IsNumbered}"

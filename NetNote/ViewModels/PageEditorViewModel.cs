@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetNote.Core.Enums;
+using NetNote.Core.Models;
 using NetNote.Core.Services;
 using NetNote.Dialogs;
 
@@ -196,17 +197,24 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     }
 
     /// <summary>
-    /// Numbers each run of consecutive numbered-list blocks 1, 2, 3...
+    /// Numbers each run of consecutive numbered-list blocks 1, 2, 3..., per nesting level:
+    /// nested blocks in between don't break their parent's numbering.
     /// Numbers aren't stored: they follow from the order, so moving or deleting items can't leave gaps.
     /// </summary>
     internal void RenumberLists()
     {
-        var number = 0;
+        var numbers = new List<int>(); // the running number at each depth
         foreach (var block in Blocks)
         {
-            number = block.IsNumbered ? number + 1 : 0;
+            // Back at a shallower level: the deeper lists ended
+            if (numbers.Count > block.Depth + 1)
+                numbers.RemoveRange(block.Depth + 1, numbers.Count - block.Depth - 1);
+            while (numbers.Count <= block.Depth)
+                numbers.Add(0);
+
+            numbers[block.Depth] = block.IsNumbered ? numbers[block.Depth] + 1 : 0;
             if (block.IsNumbered)
-                block.ListNumber = number;
+                block.ListNumber = numbers[block.Depth];
         }
     }
 
@@ -223,10 +231,37 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         var pageBlocks = await Task.Run(() => _blocks.GetByPageAsync(Page.Id));
 
         Blocks.Clear();
+        foreach (var (block, depth) in BlockTree.Flatten(pageBlocks))
+            Blocks.Add(new BlockViewModel(_blocks, this, block) { Depth = depth });
+    }
 
-        // Nested blocks aren't shown yet: only the top level of the page
-        foreach (var block in pageBlocks.Where(b => b.ParentBlockId is null))
-            Blocks.Add(new BlockViewModel(_blocks, this, block));
+    /// <summary>
+    /// Brings the list in line with the saved tree after blocks changed parent or order:
+    /// the same ViewModels are reordered and get their new depth (none are recreated,
+    /// so focus, pending saves and undo steps that refer to them keep working).
+    /// </summary>
+    private async Task<IReadOnlyList<Block>> SyncOrderAsync()
+    {
+        var pageBlocks = await Task.Run(() => _blocks.GetByPageAsync(Page.Id));
+        var byId = Blocks.ToDictionary(b => b.Id);
+
+        var target = 0;
+        foreach (var (block, depth) in BlockTree.Flatten(pageBlocks))
+        {
+            if (!byId.TryGetValue(block.Id, out var viewModel))
+                continue;
+
+            viewModel.Depth = depth;
+            viewModel.ParentId = block.ParentBlockId;
+
+            var current = Blocks.IndexOf(viewModel);
+            if (current != target)
+                Blocks.Move(current, target);
+            target++;
+        }
+
+        RenumberLists(); // depths changed, which Move alone doesn't report
+        return pageBlocks;
     }
 
     [RelayCommand]
@@ -265,6 +300,13 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
                     return true;
                 }
 
+                // Nested: first move it out one level (Backspace again then joins it with the block above)
+                if (block.Depth > 0)
+                {
+                    OutdentCommand.Execute(new BlockNesting(block, caret.Index));
+                    return true;
+                }
+
                 if (index == 0)
                     return false;
 
@@ -277,7 +319,8 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
                     return true;
                 }
 
-                if (!previous.HasText)
+                // Joining a block that has nested blocks would leave them without a parent: do nothing
+                if (!previous.HasText || HasChildren(block))
                     return true;
 
                 // At the start of a paragraph: join it with the block above
@@ -308,6 +351,20 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
                     MoveBlockCommand.Execute(new BlockMove(block, key == BlockKey.MoveUp ? -1 : +1, caret.Index));
                 return true;
 
+            case BlockKey.Indent when block.IsCode:
+                return false; // inside code, Tab types a tab
+
+            // Handled even when it can't indent: otherwise Tab would move the focus out of the page
+            case BlockKey.Indent:
+                if (!_busy && CanIndent(block))
+                    IndentCommand.Execute(new BlockNesting(block, caret.Index));
+                return true;
+
+            case BlockKey.Outdent:
+                if (!_busy && block.Depth > 0)
+                    OutdentCommand.Execute(new BlockNesting(block, caret.Index));
+                return true;
+
             default:
                 return false;
         }
@@ -328,6 +385,33 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         return false;
     }
 
+    // ---------- The tree, as seen in the flat list ----------
+    // Blocks are shown in document order with a depth; a block's nested blocks are the ones right
+    // after it that are deeper than it.
+
+    private bool HasChildren(BlockViewModel block)
+    {
+        var index = Blocks.IndexOf(block);
+        return index + 1 < Blocks.Count && Blocks[index + 1].Depth > block.Depth;
+    }
+
+    /// <summary>The block and everything nested in it, in order.</summary>
+    private List<BlockViewModel> Subtree(BlockViewModel block)
+    {
+        var index = Blocks.IndexOf(block);
+        var subtree = new List<BlockViewModel> { block };
+        for (var i = index + 1; i < Blocks.Count && Blocks[i].Depth > block.Depth; i++)
+            subtree.Add(Blocks[i]);
+        return subtree;
+    }
+
+    /// <summary>The blocks at the same level under the same parent, in order (the block included).</summary>
+    private List<BlockViewModel> Siblings(BlockViewModel block) =>
+        Blocks.Where(b => b.ParentId == block.ParentId).ToList();
+
+    // Tab needs a block above at the same level to nest under
+    private bool CanIndent(BlockViewModel block) => Siblings(block).IndexOf(block) > 0;
+
     // ---------- Structural edits ----------
     // Each edit records how to undo and redo it. Undo/redo replay these same methods; the history
     // ignores what they record meanwhile (see UndoHistory.IsReplaying).
@@ -335,6 +419,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     public sealed record BlockSplit(BlockViewModel Block, int CaretIndex);
     public sealed record BlockMove(BlockViewModel Block, int Direction, int CaretIndex);
     public sealed record BlockDrop(BlockViewModel Block, int InsertIndex);
+    public sealed record BlockNesting(BlockViewModel Block, int CaretIndex);
 
     // Runs a structural edit with further structural keys blocked until it's saved (see _busy)
     private async Task RunBusyAsync(Func<Task> edit)
@@ -350,56 +435,108 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         }
     }
 
-    /// <summary>Alt+Up / Alt+Down: swap the block with its neighbour.</summary>
-    [RelayCommand]
-    private async Task MoveBlockAsync(BlockMove move)
+    /// <summary>
+    /// Runs a change to where blocks sit (nesting, order) and records it for undo. Which blocks a change
+    /// touches depends on the case (an outdent adopts the following siblings), so the positions of all
+    /// blocks are compared before and after; undo and redo put the ones that differ back.
+    /// </summary>
+    private async Task RearrangeAsync(Func<Task> change, BlockViewModel focus, int caret)
     {
-        var index = Blocks.IndexOf(move.Block);
-        var target = index + move.Direction;
-        if (target < 0 || target >= Blocks.Count)
+        EndTyping();
+        var before = Positions(await Task.Run(() => _blocks.GetByPageAsync(Page.Id)));
+
+        await Task.Run(change);
+        var after = Positions(await SyncOrderAsync());
+        focus.RequestFocus(caret); // its control may have been recreated: focus it again
+
+        var undo = before.Values.Where(p => after.TryGetValue(p.Id, out var now) && now != p).ToList();
+        var redo = after.Values.Where(p => before.TryGetValue(p.Id, out var then) && then != p).ToList();
+        if (undo.Count == 0)
             return;
 
-        await RunBusyAsync(() => MoveToPositionAsync(move.Block, target));
-        move.Block.RequestFocus(move.CaretIndex); // its control may have been recreated: focus it again
+        Record(() => SetPositionsAsync(undo, focus, caret), () => SetPositionsAsync(redo, focus, caret));
+    }
+
+    private async Task SetPositionsAsync(IReadOnlyList<BlockPosition> positions, BlockViewModel focus, int caret)
+    {
+        await Task.Run(() => _blocks.SetPositionsAsync(positions));
+        await SyncOrderAsync();
+        focus.RequestFocus(caret);
+    }
+
+    private static Dictionary<Guid, BlockPosition> Positions(IEnumerable<Block> blocks) =>
+        blocks.ToDictionary(b => b.Id, b => new BlockPosition(b.Id, b.ParentBlockId, b.SortKey));
+
+    /// <summary>Tab: nest the block under the one above it.</summary>
+    [RelayCommand]
+    private Task IndentAsync(BlockNesting nesting) => RunBusyAsync(() =>
+        RearrangeAsync(() => _blocks.IndentAsync(nesting.Block.Id), nesting.Block, nesting.CaretIndex));
+
+    /// <summary>Shift+Tab (or Backspace at the start of a nested block): one level out.</summary>
+    [RelayCommand]
+    private Task OutdentAsync(BlockNesting nesting) => RunBusyAsync(() =>
+        RearrangeAsync(() => _blocks.OutdentAsync(nesting.Block.Id), nesting.Block, nesting.CaretIndex));
+
+    /// <summary>Alt+Up / Alt+Down: swap the block with its neighbour at the same level.</summary>
+    [RelayCommand]
+    private Task MoveBlockAsync(BlockMove move)
+    {
+        var siblings = Siblings(move.Block);
+        var index = siblings.IndexOf(move.Block);
+        var target = index + move.Direction;
+        if (target < 0 || target >= siblings.Count)
+            return Task.CompletedTask;
+
+        // Where it goes, expressed as "after which sibling" (null = first)
+        Guid? afterId = move.Direction < 0
+            ? target > 0 ? siblings[target - 1].Id : null
+            : siblings[target].Id;
+
+        return RunBusyAsync(() => RearrangeAsync(
+            () => _blocks.MoveAfterAsync(move.Block.Id, afterId), move.Block, move.CaretIndex));
     }
 
     // Dragging a block by its handle (see BlockDragDrop)
     bool IBlockDropHandler.CanDrop(BlockViewModel dragged, int insertIndex)
     {
         var index = Blocks.IndexOf(dragged);
+        if (_busy || index < 0)
+            return false;
 
-        // The gaps right before and right after the block itself would leave it where it is
-        return !_busy && index >= 0 && insertIndex != index && insertIndex != index + 1;
+        // Not into its own subtree, and not the gaps right around it (it would stay where it is)
+        var subtreeEnd = index + Subtree(dragged).Count;
+        return insertIndex < index || insertIndex > subtreeEnd;
     }
 
     void IBlockDropHandler.Drop(BlockViewModel dragged, int insertIndex) =>
         DropBlockCommand.Execute(new BlockDrop(dragged, insertIndex));
 
+    /// <summary>
+    /// A drop lands in the gap before the block at <see cref="BlockDrop.InsertIndex"/>:
+    /// the dragged block becomes that block's sibling, right before it (or the last top-level block).
+    /// </summary>
     [RelayCommand]
     private Task DropBlockAsync(BlockDrop drop)
     {
-        // A gap index counts the block itself; its final position doesn't
-        var index = Blocks.IndexOf(drop.Block);
-        var position = drop.InsertIndex > index ? drop.InsertIndex - 1 : drop.InsertIndex;
-        return RunBusyAsync(() => MoveToPositionAsync(drop.Block, position));
-    }
+        var dragged = drop.Block;
+        Guid? parentId = null;
+        Guid? afterId;
 
-    /// <summary>Moves a block so that it ends up at <paramref name="position"/> in the list.</summary>
-    private async Task MoveToPositionAsync(BlockViewModel block, int position)
-    {
-        EndTyping();
-        var from = Blocks.IndexOf(block);
-        if (from == position)
-            return;
+        if (drop.InsertIndex < Blocks.Count)
+        {
+            var before = Blocks[drop.InsertIndex];
+            parentId = before.ParentId;
+            var siblings = Siblings(before).Where(b => b != dragged).ToList();
+            var position = siblings.IndexOf(before);
+            afterId = position > 0 ? siblings[position - 1].Id : null;
+        }
+        else
+        {
+            afterId = Blocks.LastOrDefault(b => b.ParentId is null && b != dragged)?.Id;
+        }
 
-        // The service wants "after which block" (null = to the top), counted without the moving block
-        var others = Blocks.Where(b => b != block).ToList();
-        Guid? afterId = position > 0 ? others[position - 1].Id : null;
-
-        await Task.Run(() => _blocks.MoveAfterAsync(block.Id, afterId));
-        Blocks.Move(from, position);
-
-        Record(() => MoveToPositionAsync(block, from), () => MoveToPositionAsync(block, position));
+        return RunBusyAsync(() => RearrangeAsync(
+            () => _blocks.MoveAsync(dragged.Id, parentId, afterId), dragged, int.MaxValue));
     }
 
     /// <summary>Enter: the text after the caret moves into a new block below.</summary>
@@ -422,11 +559,9 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         // Lists continue; after a heading, quote or anything else you write normal text
         var newType = block.IsListItem ? block.Type : BlockType.Paragraph;
 
-        var created = await Task.Run(() => _blocks.InsertAfterAsync(block.Id, newType, before[caret..]));
-
+        var newBlock = await CreateBelowAsync(block, newType, before[caret..]);
         block.SetContent(before[..caret]); // saved by the block's autosave
 
-        var newBlock = new BlockViewModel(_blocks, this, created);
         var newState = newBlock.CaptureState();
         Blocks.Insert(Blocks.IndexOf(block) + 1, newBlock);
         newBlock.RequestFocus(0);
@@ -440,18 +575,35 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
             },
             redo: async () =>
             {
-                await RestoreAsync(newBlock, Blocks.IndexOf(block) + 1, newState);
+                await RestoreAsync([newBlock], Blocks.IndexOf(block) + 1, [newState]);
                 block.SetContent(before[..caret]);
                 newBlock.RequestFocus(0);
             });
     });
+
+    /// <summary>
+    /// Saves a new block that shows right below <paramref name="block"/>: its first nested block if it
+    /// has any (so it appears right under it), otherwise its next sibling.
+    /// </summary>
+    private async Task<BlockViewModel> CreateBelowAsync(BlockViewModel block, BlockType type, string content = "")
+    {
+        if (HasChildren(block))
+        {
+            var child = await Task.Run(() => _blocks.InsertFirstChildAsync(block.Id, type, content));
+            return new BlockViewModel(_blocks, this, child) { Depth = block.Depth + 1 };
+        }
+
+        var sibling = await Task.Run(() => _blocks.InsertAfterAsync(block.Id, type, content));
+        return new BlockViewModel(_blocks, this, sibling) { Depth = block.Depth };
+    }
 
     /// <summary>Backspace at the start of a paragraph: append its text to the block above and delete it.</summary>
     [RelayCommand]
     private Task MergeIntoPreviousAsync(BlockViewModel block) => RunBusyAsync(async () =>
     {
         EndTyping();
-        var previous = Blocks[Blocks.IndexOf(block) - 1];
+        var index = Blocks.IndexOf(block);
+        var previous = Blocks[index - 1];
         var previousBefore = previous.Content;
         var state = block.CaptureState();
 
@@ -464,7 +616,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
             undo: async () =>
             {
                 previous.SetContent(previousBefore);
-                await RestoreAsync(block, Blocks.IndexOf(previous) + 1, state);
+                await RestoreAsync([block], index, [state]);
                 block.RequestFocus(0);
             },
             redo: async () =>
@@ -478,8 +630,8 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     /// <summary>Adds an empty paragraph right below a block, by default with the cursor in it.</summary>
     internal async Task InsertParagraphAfterAsync(BlockViewModel block, bool focus = true)
     {
-        var created = await Task.Run(() => _blocks.InsertAfterAsync(block.Id, BlockType.Paragraph));
-        Insert(new BlockViewModel(_blocks, this, created), Blocks.IndexOf(block) + 1, focus);
+        var newBlock = await CreateBelowAsync(block, BlockType.Paragraph);
+        Insert(newBlock, Blocks.IndexOf(block) + 1, focus);
     }
 
     // Shows a block that was just created, and records it (undo removes it again)
@@ -491,39 +643,51 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         if (focus)
             newBlock.RequestFocus(0);
 
-        Record(() => RemoveAsync(newBlock), () => RestoreAsync(newBlock, index, state));
+        Record(() => RemoveAsync(newBlock), () => RestoreAsync([newBlock], index, [state]));
     }
 
-    /// <summary>Deletes a block (soft delete) and removes it from the page.</summary>
+    /// <summary>Deletes a block and everything nested in it (soft delete) and removes them from the page.</summary>
     [RelayCommand]
     internal async Task DeleteBlockAsync(BlockViewModel block)
     {
         EndTyping();
         var index = Blocks.IndexOf(block);
-        var state = block.CaptureState();
+        var removed = Subtree(block);
+        var states = removed.Select(b => b.CaptureState()).ToList();
 
         await RemoveAsync(block);
 
-        Record(() => RestoreAsync(block, index, state), () => RemoveAsync(block));
+        Record(() => RestoreAsync(removed, index, states), () => RemoveAsync(block));
     }
 
-    // Deletes a block without recording anything (the callers record their own step)
+    // Deletes a block with its nested blocks, without recording anything (the callers record their own step)
     private async Task RemoveAsync(BlockViewModel block)
     {
-        await block.CancelSavesAsync(); // a late autosave would hit a deleted block
-        await Task.Run(() => _blocks.DeleteAsync(block.Id));
-        Blocks.Remove(block);
+        var removed = Subtree(block);
+        foreach (var viewModel in removed)
+            await viewModel.CancelSavesAsync(); // a late autosave would hit a deleted block
+
+        await Task.Run(() => _blocks.DeleteAsync(block.Id)); // the service deletes the nested ones too
+        foreach (var viewModel in removed)
+            Blocks.Remove(viewModel);
     }
 
     /// <summary>
-    /// Undo of a delete: the block comes back with the same id at its old place, then gets the state
-    /// it had when it was removed (its last text may not have been saved yet).
+    /// Undo of a delete: the blocks come back with the same ids at their old place, then get the state
+    /// they had when they were removed (their last text may not have been saved yet).
     /// </summary>
-    private async Task RestoreAsync(BlockViewModel block, int index, BlockViewModel.State state)
+    /// <param name="blocks">The deleted block first, then what was nested in it, as they were shown.</param>
+    private async Task RestoreAsync(
+        IReadOnlyList<BlockViewModel> blocks, int index, IReadOnlyList<BlockViewModel.State> states)
     {
-        await Task.Run(() => _blocks.RestoreAsync(block.Id));
-        Blocks.Insert(index, block);
-        await block.RestoreStateAsync(state);
+        await Task.Run(() => _blocks.RestoreAsync(blocks[0].Id)); // brings the nested ones back too
+
+        for (var i = 0; i < blocks.Count; i++)
+            Blocks.Insert(Math.Min(index + i, Blocks.Count), blocks[i]);
+        for (var i = 0; i < blocks.Count; i++)
+            await blocks[i].RestoreStateAsync(states[i]);
+
+        await SyncOrderAsync(); // in case its old place had changed meanwhile
     }
 
     [RelayCommand]

@@ -11,6 +11,9 @@ public interface IBlockRepository
     /// Nested blocks are included; group them by <see cref="Block.ParentBlockId"/>.</summary>
     Task<IReadOnlyList<Block>> GetByPageAsync(Guid pageId, CancellationToken ct = default);
 
+    /// <summary>A block and everything nested in it, at any depth, including deleted blocks.</summary>
+    Task<IReadOnlyList<Block>> GetSubtreeAsync(Guid id, CancellationToken ct = default);
+
     /// <summary>The highest sort key among the children of <paramref name="parentBlockId"/> in a page
     /// (null = top-level blocks), including deleted blocks. Null if there are none.</summary>
     Task<string?> GetLastSortKeyAsync(Guid pageId, Guid? parentBlockId, CancellationToken ct = default);

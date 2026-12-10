@@ -36,6 +36,19 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
 
     public Guid Id { get; }
 
+    /// <summary>The block this one is nested in (null = top level); kept up to date by the editor.</summary>
+    public Guid? ParentId { get; set; }
+
+    /// <summary>Nesting level (0 = top level); the view indents by it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IndentWidth), nameof(BulletSymbol))]
+    public partial int Depth { get; set; }
+
+    public double IndentWidth => Depth * 24;
+
+    /// <summary>Bullets change with the level, like in most editors: disc, circle, square.</summary>
+    public string BulletSymbol => (Depth % 3) switch { 0 => "\u2022", 1 => "\u25E6", _ => "\u25AA" };
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTodo), nameof(IsImage), nameof(IsDone), nameof(Placeholder))]
     [NotifyPropertyChangedFor(nameof(IsHeading1), nameof(IsHeading2), nameof(IsHeading3))]
@@ -112,6 +125,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
         _blocks = blocks;
         _editor = editor;
         Id = block.Id;
+        ParentId = block.ParentBlockId;
         Content = block.Content;
         Apply(block);
 

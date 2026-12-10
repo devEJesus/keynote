@@ -59,6 +59,8 @@ public static class BlockKeyboard
             (Key.Z, KeyModifiers.Control) => BlockKey.Undo,
             (Key.Y, KeyModifiers.Control) => BlockKey.Redo,
             (Key.Z, KeyModifiers.Control | KeyModifiers.Shift) => BlockKey.Redo,
+            (Key.Tab, KeyModifiers.None) => BlockKey.Indent,
+            (Key.Tab, KeyModifiers.Shift) => BlockKey.Outdent,
             _ => null
         };
 
