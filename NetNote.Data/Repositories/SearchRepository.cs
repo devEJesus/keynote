@@ -16,7 +16,7 @@ public sealed class SearchRepository(ISqliteConnectionFactory connectionFactory)
 
         // snippet(): ~12 words around the match; bm25(): relevance (lower = better).
         // The join hides hits on deleted pages (their blocks stay in the index).
-        var rows = await connection.QueryAsync<SearchRow>(new CommandDefinition(
+        var rows = await connection.QueryAsync<SearchRow>(
             """
             SELECT s.page_id AS PageId,
                    CASE WHEN s.kind = 'block' THEN s.item_id END AS BlockId,
@@ -28,7 +28,7 @@ public sealed class SearchRepository(ISqliteConnectionFactory connectionFactory)
             ORDER BY bm25(search)
             LIMIT @Limit
             """,
-            new { Query = ftsQuery, Limit = limit }, cancellationToken: ct)).ConfigureAwait(false);
+            new { Query = ftsQuery, Limit = limit, ct }).ConfigureAwait(false);
 
         return rows
             .Select(row => new SearchResult(
@@ -40,9 +40,9 @@ public sealed class SearchRepository(ISqliteConnectionFactory connectionFactory)
     }
 
     // These columns are computed (FTS5 and expressions), so SQLite can't report their types when there are
-    // no rows, and Dapper's constructor matching for SearchResult fails. Plain settable properties don't
-    // have that problem, so rows are read into this class and converted above.
-    private sealed class SearchRow
+    // no rows. Rows are read as plain strings into this class and converted above.
+    // Internal, not private: Dapper.AOT generates code that needs to see it.
+    internal sealed class SearchRow
     {
         public string PageId { get; init; } = "";
         public string? BlockId { get; init; }

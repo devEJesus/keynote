@@ -24,15 +24,19 @@ internal static class ChangeLog
     {
         foreach (var (field, value) in changes)
         {
-            await connection.ExecuteAsync(new CommandDefinition(InsertSql, new
-            {
-                Entity = entity,
-                EntityId = entityId,
-                Field = field,
-                Value = ToLogValue(value),
-                Ts = timestamp,
-                DeviceId = deviceId
-            }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+            await connection.ExecuteAsync(
+                InsertSql,
+                new
+                {
+                    Entity = entity,
+                    EntityId = entityId,
+                    Field = field,
+                    Value = ToLogValue(value),
+                    Ts = timestamp,
+                    DeviceId = deviceId,
+                    ct
+                },
+                transaction).ConfigureAwait(false);
         }
     }
 

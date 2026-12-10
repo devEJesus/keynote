@@ -33,7 +33,7 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
     {
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
 
-        var blocks = await connection.QueryAsync<Block>(new CommandDefinition(
+        var blocks = await connection.QueryAsync<Block>(
             $"""
             SELECT {SelectColumns}
             FROM blocks
@@ -41,7 +41,7 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
               AND deleted_at IS NULL
             ORDER BY sort_key
             """,
-            new { PageId = pageId }, cancellationToken: ct)).ConfigureAwait(false);
+            new { PageId = pageId, ct }).ConfigureAwait(false);
 
         return blocks.AsList();
     }
@@ -52,12 +52,12 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
 
         // Deleted blocks are included on purpose: if one is restored later,
         // its key must not collide with a new block's key.
-        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+        return await connection.ExecuteScalarAsync<string?>(
             """
             SELECT MAX(sort_key) FROM blocks
             WHERE page_id = @PageId AND parent_block_id IS @ParentBlockId  -- IS, not =, so NULL (top level) matches
             """,
-            new { PageId = pageId, ParentBlockId = parentBlockId }, cancellationToken: ct)).ConfigureAwait(false);
+            new { PageId = pageId, ParentBlockId = parentBlockId, ct }).ConfigureAwait(false);
     }
 
     public async Task<string?> GetNextSortKeyAsync(
@@ -66,13 +66,13 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
 
         // Deleted blocks included, same reason as above
-        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+        return await connection.ExecuteScalarAsync<string?>(
             """
             SELECT MIN(sort_key) FROM blocks
             WHERE page_id = @PageId AND parent_block_id IS @ParentBlockId
               AND sort_key > @SortKey
             """,
-            new { PageId = pageId, ParentBlockId = parentBlockId, SortKey = sortKey }, cancellationToken: ct))
+            new { PageId = pageId, ParentBlockId = parentBlockId, SortKey = sortKey, ct })
             .ConfigureAwait(false);
     }
 
@@ -83,14 +83,29 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
 
-        await connection.ExecuteAsync(new CommandDefinition(
+        await connection.ExecuteAsync(
             """
             INSERT INTO blocks (id, page_id, parent_block_id, type, content, props, sort_key,
                                 created_at, updated_at, deleted_at, device_id)
             VALUES (@Id, @PageId, @ParentBlockId, @Type, @Content, @Props, @SortKey,
                     @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId)
             """,
-            ToParameters(block), transaction, cancellationToken: ct)).ConfigureAwait(false);
+            new
+            {
+                block.Id,
+                block.PageId,
+                block.ParentBlockId,
+                block.Type,     // stored by name (BlockTypeHandler)
+                block.Content,
+                block.Props,    // stored as JSON (BlockPropsHandler)
+                block.SortKey,
+                block.CreatedAt,
+                block.UpdatedAt,
+                block.DeletedAt,
+                block.DeviceId,
+                ct
+            },
+            transaction).ConfigureAwait(false);
 
         // A new block: log every field so another device can rebuild it
         var changes = new (string Field, object? Value)[]
@@ -123,14 +138,29 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
         if (changes.Count == 0)
             return; // nothing to do; disposing the transaction rolls back (nothing was written)
 
-        await connection.ExecuteAsync(new CommandDefinition(
+        await connection.ExecuteAsync(
             """
             UPDATE blocks
             SET page_id = @PageId, parent_block_id = @ParentBlockId, type = @Type, content = @Content, props = @Props,
                 sort_key = @SortKey, updated_at = @UpdatedAt, deleted_at = @DeletedAt, device_id = @DeviceId
             WHERE id = @Id
             """,
-            ToParameters(block), transaction, cancellationToken: ct)).ConfigureAwait(false);
+            new
+            {
+                block.Id,
+                block.PageId,
+                block.ParentBlockId,
+                block.Type,     // stored by name (BlockTypeHandler)
+                block.Content,
+                block.Props,    // stored as JSON (BlockPropsHandler)
+                block.SortKey,
+                block.CreatedAt,
+                block.UpdatedAt,
+                block.DeletedAt,
+                block.DeviceId,
+                ct
+            },
+            transaction).ConfigureAwait(false);
 
         await ChangeLog.WriteAsync(connection, transaction, Entity, block.Id, changes, block.UpdatedAt, block.DeviceId, ct)
             .ConfigureAwait(false);
@@ -143,27 +173,11 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
     private static async Task<Block?> GetByIdAsync(
         SqliteConnection connection, IDbTransaction? transaction, Guid id, CancellationToken ct)
     {
-        return await connection.QuerySingleOrDefaultAsync<Block>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<Block>(
             $"SELECT {SelectColumns} FROM blocks WHERE id = @Id",
-            new { Id = id }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+            new { Id = id, ct },
+            transaction).ConfigureAwait(false);
     }
-
-    // Dapper would send an enum as its number; pass the type by name instead, matching the TEXT column.
-    // Props are serialized here too, so the stored JSON and the change log use the same text.
-    private static object ToParameters(Block block) => new
-    {
-        block.Id,
-        block.PageId,
-        block.ParentBlockId,
-        Type = block.Type.ToString(),
-        block.Content,
-        Props = BlockPropsJson.Serialize(block.Props),
-        block.SortKey,
-        block.CreatedAt,
-        block.UpdatedAt,
-        block.DeletedAt,
-        block.DeviceId
-    };
 
     private static IEnumerable<(string Field, object? Value)> Diff(Block before, Block after)
     {

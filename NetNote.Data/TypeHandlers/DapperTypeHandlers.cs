@@ -1,73 +1,67 @@
 using System.Data;
+using System.Data.Common;
 using Dapper;
+using NetNote.Core.Enums;
 using NetNote.Core.Models;
+using NetNote.Data.TypeHandlers;
+
+// Dapper.AOT: generate all Dapper code in this assembly at compile time (no runtime code generation,
+// so it works with NativeAOT). Type handlers are declared here, once, instead of registered at runtime.
+[module: DapperAot]
+[module: TypeHandler(typeof(Guid), typeof(GuidHandler))]
+[module: TypeHandler(typeof(DateTimeOffset), typeof(DateTimeOffsetHandler))]
+[module: TypeHandler(typeof(BlockType), typeof(BlockTypeHandler))]
+[module: TypeHandler(typeof(BlockProps), typeof(BlockPropsHandler))]
 
 namespace NetNote.Data.TypeHandlers;
 
-public static class DapperTypeHandlers
+// Handlers must be public or internal, concrete, stateless, with a parameterless constructor:
+// the generated code creates them itself.
+
+/// <summary>Guid stored as TEXT ("0193a1b2-...").</summary>
+internal sealed class GuidHandler : DbValueHandler<Guid>
 {
-    private static int _registered;
+    protected override void Configure(DbParameter parameter) => parameter.DbType = DbType.String;
 
-    public static void Register()
+    protected override void SetValueCore(DbParameter parameter, Guid value) => parameter.Value = value.ToString("D");
+
+    protected override Guid Parse(object? value) => value switch
     {
-        // Run only once, even if called multiple times (e.g. in tests)
-        if (Interlocked.Exchange(ref _registered, 1) == 1)
-            return;
+        string s => Guid.Parse(s),
+        byte[] bytes => new Guid(bytes),
+        _ => throw new DataException($"Cannot convert {value?.GetType().Name ?? "null"} to Guid.")
+    };
+}
 
-        // Map snake_case columns (parent_id) to PascalCase names (ParentId)
-        DefaultTypeMap.MatchNamesWithUnderscores = true;
+/// <summary>DateTimeOffset stored as INTEGER (Unix milliseconds, UTC).</summary>
+internal sealed class DateTimeOffsetHandler : DbValueHandler<DateTimeOffset>
+{
+    protected override void Configure(DbParameter parameter) => parameter.DbType = DbType.Int64;
 
-        // Remove Dapper's built-in mappings, otherwise our handlers are ignored
-        SqlMapper.RemoveTypeMap(typeof(Guid));
-        SqlMapper.RemoveTypeMap(typeof(Guid?));
-        SqlMapper.RemoveTypeMap(typeof(DateTimeOffset));
-        SqlMapper.RemoveTypeMap(typeof(DateTimeOffset?));
+    protected override void SetValueCore(DbParameter parameter, DateTimeOffset value) =>
+        parameter.Value = value.ToUnixTimeMilliseconds();
 
-        // Handlers for value types also cover their nullable versions (Guid?, DateTimeOffset?)
-        SqlMapper.AddTypeHandler(new GuidHandler());
-        SqlMapper.AddTypeHandler(new DateTimeOffsetHandler());
-        SqlMapper.AddTypeHandler(new BlockPropsHandler());
-    }
+    protected override DateTimeOffset Parse(object? value) =>
+        DateTimeOffset.FromUnixTimeMilliseconds(Convert.ToInt64(value));
+}
 
-    /// <summary>BlockProps stored as TEXT (a JSON object).</summary>
-    private sealed class BlockPropsHandler : SqlMapper.TypeHandler<BlockProps>
-    {
-        public override void SetValue(IDbDataParameter parameter, BlockProps? value)
-        {
-            parameter.DbType = DbType.String;
-            parameter.Value = BlockPropsJson.Serialize(value ?? BlockProps.Empty);
-        }
+/// <summary>BlockType stored as TEXT by name ("Paragraph"), so reordering the enum can't change saved data.</summary>
+internal sealed class BlockTypeHandler : DbValueHandler<BlockType>
+{
+    protected override void Configure(DbParameter parameter) => parameter.DbType = DbType.String;
 
-        public override BlockProps Parse(object value) => BlockPropsJson.Deserialize(value as string);
-    }
+    protected override void SetValueCore(DbParameter parameter, BlockType value) => parameter.Value = value.ToString();
 
-    /// <summary>Guid stored as TEXT ("0193a1b2-...").</summary>
-    private sealed class GuidHandler : SqlMapper.TypeHandler<Guid>
-    {
-        public override void SetValue(IDbDataParameter parameter, Guid value)
-        {
-            parameter.DbType = DbType.String;
-            parameter.Value = value.ToString("D");
-        }
+    protected override BlockType Parse(object? value) => Enum.Parse<BlockType>((string)value!);
+}
 
-        public override Guid Parse(object value) => value switch
-        {
-            string s => Guid.Parse(s),
-            byte[] bytes => new Guid(bytes),
-            _ => throw new DataException($"Cannot convert {value.GetType()} to Guid.")
-        };
-    }
+/// <summary>BlockProps stored as TEXT (a JSON object).</summary>
+internal sealed class BlockPropsHandler : DbValueHandler<BlockProps>
+{
+    protected override void Configure(DbParameter parameter) => parameter.DbType = DbType.String;
 
-    /// <summary>DateTimeOffset stored as INTEGER (Unix milliseconds, UTC).</summary>
-    private sealed class DateTimeOffsetHandler : SqlMapper.TypeHandler<DateTimeOffset>
-    {
-        public override void SetValue(IDbDataParameter parameter, DateTimeOffset value)
-        {
-            parameter.DbType = DbType.Int64;
-            parameter.Value = value.ToUnixTimeMilliseconds();
-        }
+    protected override void SetValueCore(DbParameter parameter, BlockProps value) =>
+        parameter.Value = BlockPropsJson.Serialize(value);
 
-        public override DateTimeOffset Parse(object value) =>
-            DateTimeOffset.FromUnixTimeMilliseconds(Convert.ToInt64(value));
-    }
+    protected override BlockProps Parse(object? value) => BlockPropsJson.Deserialize(value as string);
 }

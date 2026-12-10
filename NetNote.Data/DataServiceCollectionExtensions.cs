@@ -3,7 +3,6 @@ using NetNote.Core.Abstractions;
 using NetNote.Data.Files;
 using NetNote.Data.Migrations;
 using NetNote.Data.Repositories;
-using NetNote.Data.TypeHandlers;
 
 namespace NetNote.Data;
 
@@ -12,10 +11,6 @@ public static class DataServiceCollectionExtensions
     public static IServiceCollection AddNetNoteData(this IServiceCollection services, string databasePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
-
-        // Teach Dapper how to convert Guid / DateTimeOffset <-> SQLite types.
-        // Must run before the first query.
-        DapperTypeHandlers.Register();
 
         services.AddSingleton<MigrationRunner>();
         services.AddSingleton<ISqliteConnectionFactory>(new SqliteConnectionFactory(databasePath));

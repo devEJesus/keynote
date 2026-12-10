@@ -29,7 +29,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
     {
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
 
-        var pages = await connection.QueryAsync<Page>(new CommandDefinition(
+        var pages = await connection.QueryAsync<Page>(
             $"""
             SELECT {SelectColumns}
             FROM pages
@@ -37,7 +37,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
               AND deleted_at IS NULL
             ORDER BY sort_key
             """,
-            new { ParentId = parentId }, cancellationToken: ct)).ConfigureAwait(false);
+            new { ParentId = parentId, ct }).ConfigureAwait(false);
 
         return pages.AsList();
     }
@@ -48,9 +48,9 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
 
         // Deleted pages are included on purpose: if one is restored later,
         // its key must not collide with a new page's key.
-        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+        return await connection.ExecuteScalarAsync<string?>(
             "SELECT MAX(sort_key) FROM pages WHERE parent_id IS @ParentId",
-            new { ParentId = parentId }, cancellationToken: ct)).ConfigureAwait(false);
+            new { ParentId = parentId, ct }).ConfigureAwait(false);
     }
 
     public async Task<string?> GetNextSortKeyAsync(Guid? parentId, string sortKey, CancellationToken ct = default)
@@ -58,9 +58,9 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
 
         // Deleted pages included, same reason as GetLastSortKeyAsync
-        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+        return await connection.ExecuteScalarAsync<string?>(
             "SELECT MIN(sort_key) FROM pages WHERE parent_id IS @ParentId AND sort_key > @SortKey",
-            new { ParentId = parentId, SortKey = sortKey }, cancellationToken: ct)).ConfigureAwait(false);
+            new { ParentId = parentId, SortKey = sortKey, ct }).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<Guid>> GetPathAsync(Guid id, CancellationToken ct = default)
@@ -68,7 +68,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
 
         // Walk up parent_id from the page; depth 0 = the page itself, so the highest depth is the root
-        var ids = await connection.QueryAsync<Guid>(new CommandDefinition(
+        var ids = await connection.QueryAsync<Guid>(
             """
             WITH RECURSIVE chain(id, parent_id, depth) AS (
                 SELECT id, parent_id, 0 FROM pages WHERE id = @Id
@@ -79,7 +79,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             )
             SELECT id FROM chain ORDER BY depth DESC
             """,
-            new { Id = id }, cancellationToken: ct)).ConfigureAwait(false);
+            new { Id = id, ct }).ConfigureAwait(false);
 
         return ids.AsList();
     }
@@ -88,9 +88,10 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
     {
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
 
-        var pages = await connection.QueryAsync<Page>(new CommandDefinition(
-            $"SELECT {SelectColumns} FROM pages WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
-            cancellationToken: ct)).ConfigureAwait(false);
+        // No parameters object: Dapper.AOT 1.1.0 generates broken code for one holding only the token,
+        // so this short query isn't cancellable
+        var pages = await connection.QueryAsync<Page>(
+            $"SELECT {SelectColumns} FROM pages WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC").ConfigureAwait(false);
 
         return pages.AsList();
     }
@@ -102,7 +103,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
 
         // Start at the candidate and keep following parent_id upwards.
         // If we pass through the ancestor, the candidate is inside it.
-        var found = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+        var found = await connection.ExecuteScalarAsync<long>(
             """
             WITH RECURSIVE chain(id, parent_id) AS (
                 SELECT id, parent_id FROM pages WHERE id = @CandidateId
@@ -113,7 +114,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             )
             SELECT EXISTS (SELECT 1 FROM chain WHERE id = @AncestorId)
             """,
-            new { CandidateId = candidateId, AncestorId = ancestorId }, cancellationToken: ct)).ConfigureAwait(false);
+            new { CandidateId = candidateId, AncestorId = ancestorId, ct }).ConfigureAwait(false);
 
         return found != 0;
     }
@@ -125,12 +126,13 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
 
-        await connection.ExecuteAsync(new CommandDefinition(
+        await connection.ExecuteAsync(
             """
             INSERT INTO pages (id, parent_id, title, sort_key, created_at, updated_at, deleted_at, device_id)
             VALUES (@Id, @ParentId, @Title, @SortKey, @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId)
             """,
-            page, transaction, cancellationToken: ct)).ConfigureAwait(false);
+            new { page.Id, page.ParentId, page.Title, page.SortKey, page.CreatedAt, page.UpdatedAt, page.DeletedAt, page.DeviceId, ct },
+            transaction).ConfigureAwait(false);
 
         // A new page: log every field so another device can rebuild it
         var changes = new (string Field, object? Value)[]
@@ -159,14 +161,15 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         if (changes.Count == 0)
             return; // nothing to do; disposing the transaction rolls back (nothing was written)
 
-        await connection.ExecuteAsync(new CommandDefinition(
+        await connection.ExecuteAsync(
             """
             UPDATE pages
             SET parent_id = @ParentId, title = @Title, sort_key = @SortKey,
                 updated_at = @UpdatedAt, deleted_at = @DeletedAt, device_id = @DeviceId
             WHERE id = @Id
             """,
-            page, transaction, cancellationToken: ct)).ConfigureAwait(false);
+            new { page.Id, page.ParentId, page.Title, page.SortKey, page.CreatedAt, page.UpdatedAt, page.DeletedAt, page.DeviceId, ct },
+            transaction).ConfigureAwait(false);
 
         await ChangeLog.WriteAsync(connection, transaction, Entity, page.Id, changes, page.UpdatedAt, page.DeviceId, ct).ConfigureAwait(false);
 
@@ -178,9 +181,10 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
     private static async Task<Page?> GetByIdAsync(
         SqliteConnection connection, IDbTransaction? transaction, Guid id, CancellationToken ct)
     {
-        return await connection.QuerySingleOrDefaultAsync<Page>(new CommandDefinition(
+        return await connection.QuerySingleOrDefaultAsync<Page>(
             $"SELECT {SelectColumns} FROM pages WHERE id = @Id",
-            new { Id = id }, transaction, cancellationToken: ct)).ConfigureAwait(false);
+            new { Id = id, ct },
+            transaction).ConfigureAwait(false);
     }
 
     private static IEnumerable<(string Field, object? Value)> Diff(Page before, Page after)

@@ -17,12 +17,12 @@ public sealed class MigrationRunner(ISqliteConnectionFactory connectionFactory)
             // Each migration and its version bump succeed or fail together
             await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
 
-            await connection.ExecuteAsync(new CommandDefinition(
-                Migrations.All[version - 1], transaction: transaction, cancellationToken: ct)).ConfigureAwait(false);
+            // No parameters (and so no token): Dapper.AOT 1.1.0 generates broken code for a parameters
+            // object holding only the token. Migrations are short and run once at startup.
+            await connection.ExecuteAsync(Migrations.All[version - 1], param: null, transaction).ConfigureAwait(false);
 
             // PRAGMA doesn't accept parameters; version is our own int, so this is safe
-            await connection.ExecuteAsync(new CommandDefinition(
-                $"PRAGMA user_version = {version}", transaction: transaction, cancellationToken: ct)).ConfigureAwait(false);
+            await connection.ExecuteAsync($"PRAGMA user_version = {version}", param: null, transaction).ConfigureAwait(false);
 
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
