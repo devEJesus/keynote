@@ -101,9 +101,9 @@
                         BorderThickness="0"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                <!-- Settings: the theme for now -->
+                <!-- Settings: theme, export, backups -->
                 <Button DockPanel.Dock="Bottom"
-                        Content="&#x2699;  Theme"
+                        Content="&#x2699;  Settings"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Left"
                         Margin="8,0,8,8"
@@ -112,18 +112,25 @@
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                     <Button.Flyout>
                         <MenuFlyout Placement="RightEdgeAlignedBottom">
-                            <MenuItem Header="System" ToggleType="Radio" GroupName="theme"
-                                      IsChecked="{Binding Settings.IsSystemTheme, Mode=OneWay}"
-                                      Command="{Binding Settings.SetThemeCommand}"
-                                      CommandParameter="{x:Static settings:AppTheme.System}" />
-                            <MenuItem Header="Light" ToggleType="Radio" GroupName="theme"
-                                      IsChecked="{Binding Settings.IsLightTheme, Mode=OneWay}"
-                                      Command="{Binding Settings.SetThemeCommand}"
-                                      CommandParameter="{x:Static settings:AppTheme.Light}" />
-                            <MenuItem Header="Dark" ToggleType="Radio" GroupName="theme"
-                                      IsChecked="{Binding Settings.IsDarkTheme, Mode=OneWay}"
-                                      Command="{Binding Settings.SetThemeCommand}"
-                                      CommandParameter="{x:Static settings:AppTheme.Dark}" />
+                            <MenuItem Header="Theme">
+                                <MenuItem Header="System" ToggleType="Radio" GroupName="theme"
+                                          IsChecked="{Binding Settings.IsSystemTheme, Mode=OneWay}"
+                                          Command="{Binding Settings.SetThemeCommand}"
+                                          CommandParameter="{x:Static settings:AppTheme.System}" />
+                                <MenuItem Header="Light" ToggleType="Radio" GroupName="theme"
+                                          IsChecked="{Binding Settings.IsLightTheme, Mode=OneWay}"
+                                          Command="{Binding Settings.SetThemeCommand}"
+                                          CommandParameter="{x:Static settings:AppTheme.Light}" />
+                                <MenuItem Header="Dark" ToggleType="Radio" GroupName="theme"
+                                          IsChecked="{Binding Settings.IsDarkTheme, Mode=OneWay}"
+                                          Command="{Binding Settings.SetThemeCommand}"
+                                          CommandParameter="{x:Static settings:AppTheme.Dark}" />
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="Export all pages to Markdown..." Command="{Binding Settings.ExportAllCommand}" />
+                            <Separator />
+                            <MenuItem Header="Back up now" Command="{Binding Settings.BackUpNowCommand}" />
+                            <MenuItem Header="Open backups folder" Command="{Binding Settings.OpenBackupsFolderCommand}" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>

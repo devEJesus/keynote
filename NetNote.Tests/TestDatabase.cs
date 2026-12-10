@@ -21,12 +21,14 @@ public sealed class TestDatabase : IAsyncDisposable
     public PageService Pages => Services.GetRequiredService<PageService>();
     public BlockService Blocks => Services.GetRequiredService<BlockService>();
     public SearchService Search => Services.GetRequiredService<SearchService>();
+    public ExportService Export => Services.GetRequiredService<ExportService>();
+    public BackupService Backup => Services.GetRequiredService<BackupService>();
     public IPageRepository PageRepository => Services.GetRequiredService<IPageRepository>();
 
     private TestDatabase()
     {
         _directory = Path.Combine(Path.GetTempPath(), "netnote-tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_directory);
+        System.IO.Directory.CreateDirectory(_directory);
         DatabasePath = Path.Combine(_directory, "test.db");
 
         var services = new ServiceCollection();
@@ -37,6 +39,8 @@ public sealed class TestDatabase : IAsyncDisposable
         services.AddSingleton<PageService>();
         services.AddSingleton<BlockService>();
         services.AddSingleton<SearchService>();
+        services.AddSingleton<ExportService>();
+        services.AddSingleton<BackupService>();
         Services = services.BuildServiceProvider();
     }
 
@@ -52,6 +56,9 @@ public sealed class TestDatabase : IAsyncDisposable
     public Task<SqliteConnection> OpenAsync() =>
         Services.GetRequiredService<ISqliteConnectionFactory>().OpenAsync();
 
+    /// <summary>The folder holding the database (and its files and backups folders).</summary>
+    public string Directory => _directory;
+
     /// <summary>A temp file path inside this database's folder (deleted with it).</summary>
     public string TempFile(string name) => Path.Combine(_directory, name);
 
@@ -61,7 +68,7 @@ public sealed class TestDatabase : IAsyncDisposable
 
         // Pooled connections keep the file open; release them so the folder can be deleted
         SqliteConnection.ClearAllPools();
-        Directory.Delete(_directory, recursive: true);
+        System.IO.Directory.Delete(_directory, recursive: true);
     }
 }
 

@@ -14,10 +14,12 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
 {
     private readonly PageService _pages;
     private readonly IDialogService _dialogs;
+    private readonly ExportService _export;
 
-    public SidebarViewModel(PageService pages, IDialogService dialogs)
+    public SidebarViewModel(PageService pages, ExportService export, IDialogService dialogs)
     {
         _pages = pages;
+        _export = export;
         _dialogs = dialogs;
         Trash = new TrashViewModel(pages, this);
     }
@@ -33,7 +35,7 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
     // (the menu item gets enabled/disabled automatically)
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CreateSubpageCommand), nameof(RenamePageCommand), nameof(DeletePageCommand))]
-    [NotifyCanExecuteChangedFor(nameof(MovePageUpCommand), nameof(MovePageDownCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MovePageUpCommand), nameof(MovePageDownCommand), nameof(ExportPageCommand))]
     public partial PageNodeViewModel? SelectedPage { get; set; }
 
     private bool HasPageSelected => SelectedPage is { IsPlaceholder: false };
@@ -106,6 +108,10 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
         if (SelectedPage == node)
             SelectedPage = null;
     }
+
+    /// <summary>Exports the selected page and its subpages as Markdown.</summary>
+    [RelayCommand(CanExecute = nameof(HasPageSelected))]
+    private Task ExportPageAsync() => ExportFlow.RunAsync(_export, _dialogs, SelectedPage!.Id);
 
     // ---------- Move ----------
 

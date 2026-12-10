@@ -40,6 +40,8 @@ public partial class App : Application
         services.AddSingleton<PageService>();
         services.AddSingleton<BlockService>();
         services.AddSingleton<SearchService>();
+        services.AddSingleton<ExportService>();
+        services.AddSingleton<BackupService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<ISettingsStore>(_ => new JsonSettingsStore(Path.Combine(appFolder, "settings.json")));
@@ -60,6 +62,9 @@ public partial class App : Application
 
         // Errors from commands (e.g. a failed database call) end up here instead of crashing the app
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;
+
+        // Today's backup, if there isn't one yet; in the background, so startup doesn't wait for it
+        _ = BackUpIfDueAsync(Services.GetRequiredService<BackupService>());
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -101,6 +106,21 @@ public partial class App : Application
         {
             _pendingEditsSaved = true; // close even if saving failed, rather than trapping the user
             window.Close();
+        }
+    }
+
+    private async Task BackUpIfDueAsync(BackupService backup)
+    {
+        try
+        {
+            await Task.Run(() => backup.BackUpIfDueAsync());
+        }
+        catch (Exception e)
+        {
+            // Not fatal (the notes are fine), but the user should know their backups aren't happening
+            Trace.WriteLine(e);
+            await Dispatcher.UIThread.InvokeAsync(() => Services.GetRequiredService<IDialogService>()
+                .ShowErrorAsync("Backup failed", $"Today's automatic backup could not be made: {e.Message}"));
         }
     }
 

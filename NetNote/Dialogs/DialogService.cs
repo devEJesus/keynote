@@ -32,6 +32,26 @@ public sealed class DialogService : IDialogService
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    public async Task<string?> PickFolderAsync(string title)
+    {
+        if (MainWindow is not { } owner)
+            return null;
+
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false
+        });
+
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    public async Task OpenFolderAsync(string path)
+    {
+        if (MainWindow is { } owner)
+            await owner.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
+    }
+
     private static Window? MainWindow =>
         (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 

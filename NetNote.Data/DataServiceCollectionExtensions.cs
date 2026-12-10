@@ -21,9 +21,11 @@ public static class DataServiceCollectionExtensions
         services.AddSingleton<IBlockRepository, BlockRepository>();
         services.AddSingleton<ISearchRepository, SearchRepository>();
 
-        // Files (images, ...) live in a "files" folder next to the database
-        var filesDirectory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath))!, "files");
-        services.AddSingleton<IFileStore>(new LocalFileStore(filesDirectory));
+        // Files (images, ...) live in a "files" folder next to the database, backups in "backups"
+        var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
+        services.AddSingleton<IFileStore>(new LocalFileStore(Path.Combine(dataDirectory, "files")));
+        services.AddSingleton<IBackupStore>(provider => new SqliteBackupStore(
+            provider.GetRequiredService<ISqliteConnectionFactory>(), Path.Combine(dataDirectory, "backups")));
 
         return services;
     }

@@ -90,6 +90,8 @@
                     <Separator />
                     <MenuItem Header="Move up" InputGesture="Alt+Up" Command="{Binding MovePageUpCommand}" />
                     <MenuItem Header="Move down" InputGesture="Alt+Down" Command="{Binding MovePageDownCommand}" />
+                    <Separator />
+                    <MenuItem Header="Export to Markdown..." Command="{Binding ExportPageCommand}" />
                 </ContextMenu>
             </TreeView.ContextMenu>
 
