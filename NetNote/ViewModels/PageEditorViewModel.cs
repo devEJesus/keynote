@@ -440,7 +440,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
             },
             redo: async () =>
             {
-                await RecreateAsync(newBlock, Blocks.IndexOf(block) + 1, newState);
+                await RestoreAsync(newBlock, Blocks.IndexOf(block) + 1, newState);
                 block.SetContent(before[..caret]);
                 newBlock.RequestFocus(0);
             });
@@ -464,7 +464,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
             undo: async () =>
             {
                 previous.SetContent(previousBefore);
-                await RecreateAsync(block, Blocks.IndexOf(previous) + 1, state);
+                await RestoreAsync(block, Blocks.IndexOf(previous) + 1, state);
                 block.RequestFocus(0);
             },
             redo: async () =>
@@ -491,7 +491,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         if (focus)
             newBlock.RequestFocus(0);
 
-        Record(() => RemoveAsync(newBlock), () => RecreateAsync(newBlock, index, state));
+        Record(() => RemoveAsync(newBlock), () => RestoreAsync(newBlock, index, state));
     }
 
     /// <summary>Deletes a block (soft delete) and removes it from the page.</summary>
@@ -504,7 +504,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
 
         await RemoveAsync(block);
 
-        Record(() => RecreateAsync(block, index, state), () => RemoveAsync(block));
+        Record(() => RestoreAsync(block, index, state), () => RemoveAsync(block));
     }
 
     // Deletes a block without recording anything (the callers record their own step)
@@ -516,22 +516,12 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     }
 
     /// <summary>
-    /// Undo of a delete: there is no "undelete" for blocks, so a new row is created at the same place
-    /// and given the old block's type, props and text. The same ViewModel takes over the new row, so
-    /// older undo steps that refer to it keep working.
+    /// Undo of a delete: the block comes back with the same id at its old place, then gets the state
+    /// it had when it was removed (its last text may not have been saved yet).
     /// </summary>
-    private async Task RecreateAsync(BlockViewModel block, int index, BlockViewModel.State state)
+    private async Task RestoreAsync(BlockViewModel block, int index, BlockViewModel.State state)
     {
-        var created = await Task.Run(async () =>
-        {
-            if (index > 0)
-                return await _blocks.InsertAfterAsync(Blocks[index - 1].Id, BlockType.Paragraph);
-
-            var first = await _blocks.CreateAsync(Page.Id, BlockType.Paragraph);
-            return await _blocks.MoveAfterAsync(first.Id, null); // to the top
-        });
-
-        block.Rebind(created);
+        await Task.Run(() => _blocks.RestoreAsync(block.Id));
         Blocks.Insert(index, block);
         await block.RestoreStateAsync(state);
     }

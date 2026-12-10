@@ -229,4 +229,52 @@ public class BlockTests
         await using var connection = await db.OpenAsync();
         return await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM change_log");
     }
+
+    // ---------- Restore ----------
+
+    [Fact]
+    public async Task Restore_BringsBlockBackWithSameIdAtItsPlace()
+    {
+        var (db, pageId) = await CreatePageAsync();
+        await using var _ = db;
+        await db.Blocks.CreateAsync(pageId, BlockType.Paragraph, "A");
+        var b = await db.Blocks.CreateAsync(pageId, BlockType.Paragraph, "B");
+        await db.Blocks.CreateAsync(pageId, BlockType.Paragraph, "C");
+
+        await db.Blocks.DeleteAsync(b.Id);
+        Assert.Equal(["A", "C"], await ContentsAsync(db, pageId));
+
+        var restored = await db.Blocks.RestoreAsync(b.Id);
+
+        Assert.Equal(b.Id, restored.Id);
+        Assert.Null(restored.DeletedAt);
+        Assert.Equal(["A", "B", "C"], await ContentsAsync(db, pageId));
+    }
+
+    [Fact]
+    public async Task Restore_WhenParentIsDeleted_GoesToTopLevelEnd()
+    {
+        var (db, pageId) = await CreatePageAsync();
+        await using var _ = db;
+        var parent = await db.Blocks.CreateAsync(pageId, BlockType.Paragraph, "Parent");
+        var child = await db.Blocks.CreateAsync(pageId, BlockType.Paragraph, "Child", parent.Id);
+        await db.Blocks.CreateAsync(pageId, BlockType.Paragraph, "Last");
+        await db.Blocks.DeleteAsync(child.Id);
+        await db.Blocks.DeleteAsync(parent.Id);
+
+        var restored = await db.Blocks.RestoreAsync(child.Id);
+
+        Assert.Null(restored.ParentBlockId);
+        Assert.Equal(["Last", "Child"], await ContentsAsync(db, pageId));
+    }
+
+    [Fact]
+    public async Task Restore_NotDeleted_ChangesNothing()
+    {
+        var (db, pageId) = await CreatePageAsync();
+        await using var _ = db;
+        var block = await db.Blocks.CreateAsync(pageId, BlockType.Paragraph, "A");
+
+        Assert.Equal(block, await db.Blocks.RestoreAsync(block.Id));
+    }
 }

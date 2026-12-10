@@ -168,6 +168,39 @@ public sealed class BlockService(
     }
 
     /// <summary>
+    /// Brings a deleted block back with the same id, at its old place (deleted blocks keep their sort key,
+    /// and new keys never reuse it). If the block it was nested in is gone, it comes back at the top level.
+    /// Returns the saved block.
+    /// </summary>
+    public async Task<Block> RestoreAsync(Guid id, CancellationToken ct = default)
+    {
+        var block = await blocks.GetByIdAsync(id, ct)
+                    ?? throw new InvalidOperationException($"Block {id} does not exist.");
+        if (!block.IsDeleted)
+            return block;
+
+        var parentId = block.ParentBlockId;
+        var sortKey = block.SortKey;
+        if (parentId is { } pid && await blocks.GetByIdAsync(pid, ct) is not { IsDeleted: false })
+        {
+            parentId = null;
+            sortKey = SortKey.After(await blocks.GetLastSortKeyAsync(block.PageId, null, ct));
+        }
+
+        var now = clock.UtcNow;
+        var restored = block with
+        {
+            ParentBlockId = parentId,
+            SortKey = sortKey,
+            DeletedAt = null,
+            UpdatedAt = now,
+            DeviceId = device.Id
+        };
+        await blocks.UpdateAsync(restored, ct);
+        return restored;
+    }
+
+    /// <summary>
     /// Sets an image block's picture: compresses the file (smaller size, efficient format) and saves
     /// the result in NetNote's file store, so the page keeps working if the original moves.
     /// Returns the saved block.

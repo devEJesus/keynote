@@ -162,29 +162,4 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
     }
 
     private static string NormalizeTitle(string? title) => string.IsNullOrWhiteSpace(title) ? "Undefined" : title.Trim();
-
-    public Task<Page?> GetByIdAsync(Guid id, CancellationToken ct = default)
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task<string?> GetLastSortKeyAsync(Guid? parentId, CancellationToken ct = default)
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task<bool> IsDescendantOrSelfAsync(Guid candidateId, Guid ancestorId, CancellationToken ct = default)
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task InsertAsync(Page page, CancellationToken ct = default)
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task UpdateAsync(Page page, CancellationToken ct = default)
-    {
-        throw new NotImplementedException();
-    }
 }

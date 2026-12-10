@@ -34,8 +34,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
     // True while the app (not the user's typing) sets Content: no "/" menu, shortcut or undo step for that
     private bool _settingContent;
 
-    /// <summary>The block's id. Changes only when undo brings back a deleted block (as a new row).</summary>
-    public Guid Id { get; private set; }
+    public Guid Id { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTodo), nameof(IsImage), nameof(IsDone), nameof(Placeholder))]
@@ -139,13 +138,6 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
         }
     }
 
-    /// <summary>After undo re-created this deleted block as a new row: point this ViewModel at it.</summary>
-    internal void Rebind(Block block)
-    {
-        Id = block.Id;
-        Apply(block);
-    }
-
     // ---------- Undo support ----------
 
     /// <summary>Everything needed to put a block back the way it was.</summary>
@@ -169,15 +161,13 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
                 block = await _blocks.SetCheckedAsync(Id, state.IsChecked);
             if (state.Type == BlockType.Table && state.Rows is { } rows)
                 block = await _blocks.UpdateTableAsync(Id, rows);
-            if (state.Type == BlockType.Image && state.ImagePath is { } path && File.Exists(path) && block.Props.Source is null)
-                block = await _blocks.SetImageAsync(Id, path); // a re-created image block: store the picture again
             return block;
         });
 
         Apply(updated);
         SetContent(state.Content);
 
-        // Save even if the text didn't change: a re-created block is a new, empty row
+        // Save even if the text didn't change: a restored block may have been deleted before its last edit was saved
         if (HasText)
             ScheduleSave();
     }
