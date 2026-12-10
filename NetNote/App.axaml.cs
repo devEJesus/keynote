@@ -14,6 +14,7 @@ using NetNote.Data.Migrations;
 using NetNote.Dialogs;
 using NetNote.Imaging;
 using NetNote.Services;
+using NetNote.Settings;
 using NetNote.ViewModels;
 using NetNote.Views;
 
@@ -27,9 +28,9 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        var dbPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NetNote", "netnote.db");
+        var appFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetNote");
+        var dbPath = Path.Combine(appFolder, "netnote.db");
 
         var services = new ServiceCollection();
 
@@ -41,6 +42,9 @@ public partial class App : Application
         services.AddSingleton<SearchService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<ISettingsStore>(_ => new JsonSettingsStore(Path.Combine(appFolder, "settings.json")));
+        services.AddSingleton<IThemeService, ThemeService>();
+        services.AddTransient<SettingsViewModel>();
         services.AddTransient<SidebarViewModel>();
         services.AddTransient<MainViewModel>();
 
@@ -50,6 +54,9 @@ public partial class App : Application
         // Task.Run avoids blocking the UI thread's sync context (no deadlock risk).
         var migrations = Services.GetRequiredService<MigrationRunner>();
         Task.Run(() => migrations.RunAsync()).GetAwaiter().GetResult();
+
+        // The saved theme, before the window opens (so it doesn't flash in the other theme)
+        Services.GetRequiredService<IThemeService>().Apply(Services.GetRequiredService<ISettingsStore>().Current.Theme);
 
         // Errors from commands (e.g. a failed database call) end up here instead of crashing the app
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;

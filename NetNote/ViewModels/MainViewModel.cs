@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using NetNote.Core.Models;
 using NetNote.Core.Services;
 using NetNote.Dialogs;
@@ -15,20 +16,27 @@ public partial class MainViewModel : ViewModelBase
     private readonly BlockService _blocks;
     private readonly PageService _pages;
     private readonly IDialogService _dialogs;
+    private readonly NavigationHistory _history = new();
+
+    // True while Back/Forward selects a page: that selection must not be recorded as a new visit
+    private bool _navigating;
 
     public SidebarViewModel Sidebar { get; }
     public SearchViewModel Search { get; }
+    public SettingsViewModel Settings { get; }
 
     /// <summary>Editor for the selected page; null when nothing is selected.</summary>
     [ObservableProperty] public partial PageEditorViewModel? Editor { get; set; }
 
     public MainViewModel(
-        SidebarViewModel sidebar, BlockService blocks, PageService pages, SearchService search, IDialogService dialogs)
+        SidebarViewModel sidebar, SettingsViewModel settings, BlockService blocks, PageService pages, SearchService search,
+        IDialogService dialogs)
     {
         _blocks = blocks;
         _pages = pages;
         _dialogs = dialogs;
         Sidebar = sidebar;
+        Settings = settings;
         Search = new SearchViewModel(search, OpenSearchResultAsync);
 
         // React to selection changes in the sidebar
@@ -46,6 +54,7 @@ public partial class MainViewModel : ViewModelBase
         if (e.PropertyName != nameof(SidebarViewModel.SelectedPage))
             return;
 
+        var previousId = Editor?.Page.Id;
         if (Editor is { } previous)
         {
             // Save what was typed in the page we're leaving (its autosave would also do it, a bit later)
@@ -58,6 +67,54 @@ public partial class MainViewModel : ViewModelBase
             : null;
 
         Editor?.LoadCommand.Execute(null);
+
+        if (!_navigating && previousId is { } from && Editor?.Page.Id is { } to && from != to)
+        {
+            _history.Visit(from);
+            UpdateNavigationCommands();
+        }
+    }
+
+    // ---------- Back / Forward ----------
+
+    private bool CanGoBack => _history.CanGoBack;
+    private bool CanGoForward => _history.CanGoForward;
+
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
+    private Task GoBackAsync() => NavigateAsync(_history.TakeBack, _history.RememberForward);
+
+    [RelayCommand(CanExecute = nameof(CanGoForward))]
+    private Task GoForwardAsync() => NavigateAsync(_history.TakeForward, _history.RememberBack);
+
+    private async Task NavigateAsync(Func<Guid?> take, Action<Guid> rememberCurrent)
+    {
+        var current = Editor?.Page.Id;
+
+        _navigating = true;
+        try
+        {
+            // Skip entries that can't be shown any more (deleted pages, or the page that's already open)
+            while (take() is { } target)
+            {
+                if (target == current || !await Sidebar.RevealAsync(target))
+                    continue;
+
+                if (current is { } id)
+                    rememberCurrent(id);
+                return;
+            }
+        }
+        finally
+        {
+            _navigating = false;
+            UpdateNavigationCommands();
+        }
+    }
+
+    private void UpdateNavigationCommands()
+    {
+        GoBackCommand.NotifyCanExecuteChanged();
+        GoForwardCommand.NotifyCanExecuteChanged();
     }
 
     private async Task OpenSearchResultAsync(SearchResult result)

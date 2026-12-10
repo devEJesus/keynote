@@ -3,6 +3,7 @@
         xmlns:vm="using:NetNote.ViewModels"
         xmlns:views="using:NetNote.Views"
         xmlns:behaviors="using:NetNote.Views.Behaviors"
+        xmlns:settings="using:NetNote.Settings"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="650"
@@ -11,10 +12,14 @@
         Icon="/Assets/avalonia-logo.ico"
         Title="NetNote"
         Width="1000" Height="650"
-        MinWidth="600" MinHeight="400">
+        MinWidth="600" MinHeight="400"
+        behaviors:MouseNavigation.BackCommand="{Binding GoBackCommand}"
+        behaviors:MouseNavigation.ForwardCommand="{Binding GoForwardCommand}">
 
     <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+K" Command="{Binding Search.OpenCommand}" />
+        <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}" />
+        <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}" />
     </Window.KeyBindings>
 
     <Window.Styles>
@@ -29,6 +34,13 @@
         </Style>
         <Style Selector="Button.result.highlighted">
             <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <!-- Back / Forward: small, flat; Fluent dims them when the command can't run -->
+        <Style Selector="Button.nav">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
         <!-- Dimmed backdrop behind the search box; clicking it closes the search -->
         <Style Selector="Button.backdrop">
@@ -52,11 +64,19 @@
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 BorderThickness="0,0,1,0">
             <DockPanel>
+                <!-- Back / Forward between pages -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="2" Margin="8,8,8,0">
+                    <Button Classes="nav" Content="&#x2190;" Command="{Binding GoBackCommand}"
+                            ToolTip.Tip="Back (Alt+Left)" />
+                    <Button Classes="nav" Content="&#x2192;" Command="{Binding GoForwardCommand}"
+                            ToolTip.Tip="Forward (Alt+Right)" />
+                </StackPanel>
+
                 <Button DockPanel.Dock="Top"
                         Command="{Binding Search.OpenCommand}"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Left"
-                        Margin="8,10,8,0"
+                        Margin="8,4,8,0"
                         Background="Transparent"
                         BorderThickness="0"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}">
@@ -65,6 +85,32 @@
                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                         <TextBlock Text="&#x1F50D;  Search" />
                     </DockPanel>
+                </Button>
+                <!-- Settings: the theme for now -->
+                <Button DockPanel.Dock="Bottom"
+                        Content="&#x2699;  Theme"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Margin="8,0,8,8"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                    <Button.Flyout>
+                        <MenuFlyout Placement="RightEdgeAlignedBottom">
+                            <MenuItem Header="System" ToggleType="Radio" GroupName="theme"
+                                      IsChecked="{Binding Settings.IsSystemTheme, Mode=OneWay}"
+                                      Command="{Binding Settings.SetThemeCommand}"
+                                      CommandParameter="{x:Static settings:AppTheme.System}" />
+                            <MenuItem Header="Light" ToggleType="Radio" GroupName="theme"
+                                      IsChecked="{Binding Settings.IsLightTheme, Mode=OneWay}"
+                                      Command="{Binding Settings.SetThemeCommand}"
+                                      CommandParameter="{x:Static settings:AppTheme.Light}" />
+                            <MenuItem Header="Dark" ToggleType="Radio" GroupName="theme"
+                                      IsChecked="{Binding Settings.IsDarkTheme, Mode=OneWay}"
+                                      Command="{Binding Settings.SetThemeCommand}"
+                                      CommandParameter="{x:Static settings:AppTheme.Dark}" />
+                        </MenuFlyout>
+                    </Button.Flyout>
                 </Button>
                 <views:SidebarView DataContext="{Binding Sidebar}" />
             </DockPanel>

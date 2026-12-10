@@ -22,6 +22,8 @@
   <ItemGroup>
     <ProjectReference Include="..\NetNote.Core\NetNote.Core.csproj" />
     <ProjectReference Include="..\NetNote.Data\NetNote.Data.csproj" />
+    <!-- UI logic that needs no window (e.g. Markdown shortcut detection) -->
+    <ProjectReference Include="..\NetNote\NetNote.csproj" />
   </ItemGroup>
 
 </Project>
