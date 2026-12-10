@@ -24,6 +24,14 @@ public partial class ShortcutsViewModel : ViewModelBase
             new("Drag ⠿", "Move the block anywhere"),
             new("Ctrl+Z  Ctrl+Y", "Undo / redo block changes"),
         ]),
+        new("Formatting",
+        [
+            new("Ctrl+B", "**Bold**"),
+            new("Ctrl+I", "_Italic_"),
+            new("Ctrl+E", "`Code`"),
+            new("Ctrl+Shift+X", "~~Strikethrough~~"),
+            new("[text](https://...)", "Link; Ctrl+click opens it"),
+        ]),
         new("Markdown, at the start of a block",
         [
             new("#  ##  ###", "Heading 1, 2, 3 (then a space)"),

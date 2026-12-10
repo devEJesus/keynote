@@ -18,6 +18,9 @@ public interface IDialogService
     /// <summary>Lets the user pick a folder. Returns its local path, or null if cancelled.</summary>
     Task<string?> PickFolderAsync(string title);
 
+    /// <summary>Opens a web or mail link in the default app.</summary>
+    Task OpenUrlAsync(Uri url);
+
     /// <summary>Opens a folder in the system's file manager (Explorer).</summary>
     Task OpenFolderAsync(string path);
 }

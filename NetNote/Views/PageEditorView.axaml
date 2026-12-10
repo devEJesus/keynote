@@ -46,6 +46,32 @@
         </Style>
 
         <!-- Block types: set by Classes.xxx bindings in the template below -->
+        <!-- Formatted text shown over a block that isn't being edited: same font and padding as the TextBox -->
+        <Style Selector="TextBlock.rendered">
+            <Setter Property="Padding" Value="2,4" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.rendered.h1">
+            <Setter Property="FontSize" Value="28" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="TextBlock.rendered.h2">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.rendered.h3">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.rendered.done">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+        <!-- Its raw Markdown stays in place (for clicks and layout) but invisible -->
+        <Style Selector="TextBox.block.formatted:not(:focus)">
+            <Setter Property="Foreground" Value="Transparent" />
+        </Style>
+
         <Style Selector="TextBox.block.h1">
             <Setter Property="FontSize" Value="28" />
             <Setter Property="FontWeight" Value="Bold" />
@@ -323,9 +349,29 @@
                                                      Classes.h3="{Binding IsHeading3}"
                                                      Classes.done="{Binding IsDone}"
                                                      Classes.code="{Binding IsCode}"
+                                                     Classes.formatted="{Binding ShowsFormatted}"
                                                      Text="{Binding Content, Mode=TwoWay}"
                                                      behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}"
-                                                     behaviors:BlockKeyboard.Handler="{Binding}" />
+                                                     behaviors:FocusRequest.Selection="{Binding SelectionRequest, Mode=TwoWay}"
+                                                     behaviors:BlockKeyboard.Handler="{Binding}"
+                                                     behaviors:LinkClick.Handler="{Binding}" />
+
+                                            <!-- The same text, formatted, while the block isn't being edited. Clicks go through
+                                                 to the TextBox underneath (its text is invisible meanwhile), which then shows the Markdown. -->
+                                            <TextBlock Classes="rendered"
+                                                       Classes.h1="{Binding IsHeading1}"
+                                                       Classes.h2="{Binding IsHeading2}"
+                                                       Classes.h3="{Binding IsHeading3}"
+                                                       Classes.done="{Binding IsDone}"
+                                                       IsHitTestVisible="False"
+                                                       behaviors:InlineMarkdownText.Source="{Binding Content}">
+                                                <TextBlock.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="ShowsFormatted" />
+                                                        <Binding Path="!IsFocused" ElementName="BlockText" />
+                                                    </MultiBinding>
+                                                </TextBlock.IsVisible>
+                                            </TextBlock>
 
                                             <!-- "/" menu, shown under the block while the text starts with "/" -->
                                             <Popup IsOpen="{Binding IsSlashMenuOpen}"

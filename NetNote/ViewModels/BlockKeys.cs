@@ -13,7 +13,11 @@ public enum BlockKey
     Undo,       // Ctrl+Z (not handled = the TextBox's own text undo)
     Redo,       // Ctrl+Y, Ctrl+Shift+Z
     Indent,     // Tab: nest under the block above
-    Outdent     // Shift+Tab
+    Outdent,    // Shift+Tab
+    Bold,       // Ctrl+B
+    Italic,     // Ctrl+I
+    InlineCode, // Ctrl+E
+    Strike      // Ctrl+Shift+X
 }
 
 /// <summary>Where the caret is in the block's text when a key is pressed.</summary>
@@ -21,7 +25,19 @@ public enum BlockKey
 /// <param name="HasSelection">True if some text is selected.</param>
 /// <param name="OnFirstLine">True if the caret is on the first visual line (wrapped lines count).</param>
 /// <param name="OnLastLine">True if the caret is on the last visual line.</param>
-public readonly record struct BlockCaret(int Index, bool HasSelection, bool OnFirstLine, bool OnLastLine);
+/// <param name="SelectionStart">Start of the selected text (equals the end when nothing is selected).</param>
+/// <param name="SelectionEnd">End of the selected text.</param>
+public readonly record struct BlockCaret(
+    int Index, bool HasSelection, bool OnFirstLine, bool OnLastLine, int SelectionStart = 0, int SelectionEnd = 0);
+
+/// <summary>A range of text to select (see FocusRequest.Selection).</summary>
+public readonly record struct TextSelection(int Start, int End);
+
+/// <summary>Implemented by blocks whose text can contain links: Ctrl+click opens the one under the caret.</summary>
+public interface ILinkHandler
+{
+    void OpenLinkAt(int index);
+}
 
 /// <summary>
 /// Implemented by the block ViewModel. The view calls it on key presses;

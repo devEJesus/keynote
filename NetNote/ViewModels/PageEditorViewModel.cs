@@ -769,6 +769,10 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
             () => SetTextAsync(block, after)));
     }
 
+    /// <summary>A text change made by a command (e.g. Ctrl+B), recorded as its own undo step.</summary>
+    internal void RecordTextChange(BlockViewModel block, string before, string after) =>
+        Record(() => SetTextAsync(block, before), () => SetTextAsync(block, after));
+
     private static Task SetTextAsync(BlockViewModel block, string text)
     {
         block.SetContent(text);

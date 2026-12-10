@@ -61,6 +61,10 @@ public static class BlockKeyboard
             (Key.Z, KeyModifiers.Control | KeyModifiers.Shift) => BlockKey.Redo,
             (Key.Tab, KeyModifiers.None) => BlockKey.Indent,
             (Key.Tab, KeyModifiers.Shift) => BlockKey.Outdent,
+            (Key.B, KeyModifiers.Control) => BlockKey.Bold,
+            (Key.I, KeyModifiers.Control) => BlockKey.Italic,
+            (Key.E, KeyModifiers.Control) => BlockKey.InlineCode,
+            (Key.X, KeyModifiers.Control | KeyModifiers.Shift) => BlockKey.Strike,
             _ => null
         };
 
@@ -77,16 +81,19 @@ public static class BlockKeyboard
     private static BlockCaret GetCaret(TextBox textBox)
     {
         var caret = textBox.CaretIndex;
-        var hasSelection = textBox.SelectionStart != textBox.SelectionEnd;
+        var start = Math.Min(textBox.SelectionStart, textBox.SelectionEnd);
+        var end = Math.Max(textBox.SelectionStart, textBox.SelectionEnd);
+        var hasSelection = start != end;
 
         // Which visual line the caret is on (wrapped text has several), from the TextBox's text layout
         var layout = textBox.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault()?.TextLayout;
         if (layout is null)
-            return new BlockCaret(caret, hasSelection, OnFirstLine: true, OnLastLine: true);
+            return new BlockCaret(caret, hasSelection, OnFirstLine: true, OnLastLine: true, start, end);
 
         var line = layout.GetLineIndexFromCharacterIndex(caret, trailingEdge: false);
         return new BlockCaret(caret, hasSelection,
             OnFirstLine: line == 0,
-            OnLastLine: line == layout.TextLines.Count - 1);
+            OnLastLine: line == layout.TextLines.Count - 1,
+            start, end);
     }
 }

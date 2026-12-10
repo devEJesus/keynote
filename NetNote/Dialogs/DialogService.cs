@@ -46,6 +46,12 @@ public sealed class DialogService : IDialogService
         return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
     }
 
+    public async Task OpenUrlAsync(Uri url)
+    {
+        if (MainWindow is { } owner)
+            await owner.Launcher.LaunchUriAsync(url);
+    }
+
     public async Task OpenFolderAsync(string path)
     {
         if (MainWindow is { } owner)

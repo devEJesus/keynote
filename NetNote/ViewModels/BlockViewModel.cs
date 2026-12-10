@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetNote.Core.Enums;
+using NetNote.Core.Formatting;
 using NetNote.Core.Models;
 using NetNote.Core.Services;
 
@@ -11,7 +12,7 @@ namespace NetNote.ViewModels;
 /// One block in the page editor. Text edits are saved automatically shortly after the user stops typing.
 /// Owns the block's "/" menu; structural keys (Enter, Backspace, arrows) are passed to the editor.
 /// </summary>
-public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
+public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHandler
 {
     // Wait this long after the last keystroke before saving
     private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(500);
@@ -54,7 +55,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
     [NotifyPropertyChangedFor(nameof(IsHeading1), nameof(IsHeading2), nameof(IsHeading3))]
     [NotifyPropertyChangedFor(nameof(IsBulleted), nameof(IsNumbered), nameof(IsQuote), nameof(IsCode))]
     [NotifyPropertyChangedFor(nameof(IsDivider), nameof(HasText), nameof(IsListItem), nameof(HasImage))]
-    [NotifyPropertyChangedFor(nameof(IsTable))]
+    [NotifyPropertyChangedFor(nameof(IsTable), nameof(ShowsFormatted))]
     public partial BlockType Type { get; private set; }
 
     [ObservableProperty]
@@ -101,7 +102,18 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
         _ => "Type '/' for commands"
     };
 
-    [ObservableProperty] public partial string Content { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsFormatted))]
+    public partial string Content { get; set; }
+
+    /// <summary>
+    /// True when the text has inline formatting to show (**bold**...): while the block isn't being edited,
+    /// the view shows it formatted instead of the raw Markdown. Code blocks always show their text as is.
+    /// </summary>
+    public bool ShowsFormatted => HasText && !IsCode && InlineMarkdown.HasFormatting(Content);
+
+    /// <summary>Set to focus the text with a range selected (see FocusRequest.Selection).</summary>
+    [ObservableProperty] public partial TextSelection? SelectionRequest { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDone))]
@@ -231,7 +243,45 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
             }
         }
 
+        if (key is BlockKey.Bold or BlockKey.Italic or BlockKey.InlineCode or BlockKey.Strike)
+        {
+            if (HasText && !IsCode)
+                ToggleFormatting(key, caret);
+            return true; // in code, the shortcut does nothing (and must not reach the TextBox, e.g. Ctrl+I)
+        }
+
         return _editor.OnBlockKey(this, key, caret);
+    }
+
+    // ---------- Inline formatting ----------
+
+    private void ToggleFormatting(BlockKey key, BlockCaret caret)
+    {
+        var marker = key switch
+        {
+            BlockKey.Bold => InlineFormatting.Bold,
+            BlockKey.Italic => InlineFormatting.Italic,
+            BlockKey.InlineCode => InlineFormatting.Code,
+            _ => InlineFormatting.Strike
+        };
+
+        _editor.EndTyping();
+        var before = Content;
+        var result = InlineFormatting.Toggle(before, caret.SelectionStart, caret.SelectionEnd, marker);
+
+        SetContent(result.Text);
+        SelectionRequest = new TextSelection(result.SelectionStart, result.SelectionEnd);
+        _editor.RecordTextChange(this, before, result.Text);
+    }
+
+    /// <summary>Ctrl+click: opens the link at that place in the text, if it's a web or mail link.</summary>
+    public void OpenLinkAt(int index)
+    {
+        // Only these schemes: a link in a note must never start a program or open a local file
+        if (InlineMarkdown.LinkAt(Content, index) is { } url
+            && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && uri.Scheme is "http" or "https" or "mailto")
+            _ = _editor.Dialogs.OpenUrlAsync(uri);
     }
 
     public void OnFocusLost()

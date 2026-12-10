@@ -1,0 +1,68 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Media;
+using NetNote.Core.Formatting;
+
+namespace NetNote.Views.Behaviors;
+
+/// <summary>
+/// Shows text with inline Markdown as formatted text in a TextBlock (markers hidden).
+/// Usage: <c>behaviors:InlineMarkdownText.Source="{Binding Content}"</c>.
+/// </summary>
+public static class InlineMarkdownText
+{
+    public static readonly AttachedProperty<string?> SourceProperty =
+        AvaloniaProperty.RegisterAttached<TextBlock, string?>("Source", typeof(InlineMarkdownText));
+
+    public static string? GetSource(TextBlock textBlock) => textBlock.GetValue(SourceProperty);
+    public static void SetSource(TextBlock textBlock, string? value) => textBlock.SetValue(SourceProperty, value);
+
+    private static readonly FontFamily CodeFont = new("Cascadia Mono, Consolas, monospace");
+
+    static InlineMarkdownText()
+    {
+        SourceProperty.Changed.AddClassHandler<TextBlock>((textBlock, _) => Render(textBlock));
+    }
+
+    private static void Render(TextBlock textBlock)
+    {
+        var inlines = new InlineCollection();
+        foreach (var span in InlineMarkdown.Parse(GetSource(textBlock) ?? ""))
+            inlines.Add(ToRun(textBlock, span));
+        textBlock.Inlines = inlines;
+    }
+
+    private static Run ToRun(TextBlock textBlock, InlineSpan span)
+    {
+        var run = new Run(span.Text);
+        var style = span.Style;
+
+        if (style.HasFlag(InlineStyle.Bold))
+            run.FontWeight = FontWeight.Bold;
+        if (style.HasFlag(InlineStyle.Italic))
+            run.FontStyle = FontStyle.Italic;
+
+        var decorations = new TextDecorationCollection();
+        if (style.HasFlag(InlineStyle.Strike))
+            decorations.AddRange(TextDecorations.Strikethrough);
+        if (style.HasFlag(InlineStyle.Link))
+            decorations.AddRange(TextDecorations.Underline);
+        if (decorations.Count > 0)
+            run.TextDecorations = decorations;
+
+        if (style.HasFlag(InlineStyle.Code))
+        {
+            run.FontFamily = CodeFont;
+            run.FontSize = textBlock.FontSize * 0.9;
+            if (textBlock.TryFindResource("SubtleFillColorSecondaryBrush", textBlock.ActualThemeVariant, out var background))
+                run.Background = background as IBrush;
+        }
+
+        if (style.HasFlag(InlineStyle.Link)
+            && textBlock.TryFindResource("AccentTextFillColorPrimaryBrush", textBlock.ActualThemeVariant, out var accent))
+            run.Foreground = accent as IBrush;
+
+        return run;
+    }
+}
