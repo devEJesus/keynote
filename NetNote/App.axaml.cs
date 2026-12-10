@@ -64,13 +64,15 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             // keep the template's DisableAvaloniaDataAnnotationValidation() call here if it has one
+            var settings = Services.GetRequiredService<ISettingsStore>();
             var mainViewModel = Services.GetRequiredService<MainViewModel>();
             var mainWindow = new MainWindow { DataContext = mainViewModel };
+            WindowLayout.Restore(mainWindow, settings.Current); // size, position, sidebar width
             mainWindow.Closing += (_, e) => OnMainWindowClosing(mainWindow, mainViewModel, e);
             desktop.MainWindow = mainWindow;
 
-            // Start loading the page tree; the window shows immediately and fills in when ready
-            mainViewModel.Sidebar.LoadCommand.Execute(null);
+            // Load the page tree and reopen the last page; the window shows immediately and fills in when ready
+            mainViewModel.StartCommand.Execute(settings.Current.LastPageId);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -80,7 +82,7 @@ public partial class App : Application
 
     // Closing waits for pending edits to be saved: cancel the first close, save, then close for real.
     // async void: it's an event handler; errors still reach the dispatcher's error handler.
-    private async void OnMainWindowClosing(Window window, MainViewModel mainViewModel, WindowClosingEventArgs e)
+    private async void OnMainWindowClosing(MainWindow window, MainViewModel mainViewModel, WindowClosingEventArgs e)
     {
         if (_pendingEditsSaved)
             return;
@@ -88,7 +90,12 @@ public partial class App : Application
         e.Cancel = true;
         try
         {
+            // Read the window's layout now, while it's still open
+            var settings = Services.GetRequiredService<ISettingsStore>();
+            var updated = WindowLayout.Capture(window, settings.Current) with { LastPageId = mainViewModel.CurrentPageId };
+
             await mainViewModel.FlushAsync();
+            await settings.SaveAsync(updated);
         }
         finally
         {

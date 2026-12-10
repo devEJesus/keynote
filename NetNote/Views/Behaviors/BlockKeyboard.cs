@@ -56,6 +56,9 @@ public static class BlockKeyboard
             (Key.Escape, _) => BlockKey.Escape,
             (Key.Up, KeyModifiers.Alt) => BlockKey.MoveUp,
             (Key.Down, KeyModifiers.Alt) => BlockKey.MoveDown,
+            (Key.Z, KeyModifiers.Control) => BlockKey.Undo,
+            (Key.Y, KeyModifiers.Control) => BlockKey.Redo,
+            (Key.Z, KeyModifiers.Control | KeyModifiers.Shift) => BlockKey.Redo,
             _ => null
         };
 

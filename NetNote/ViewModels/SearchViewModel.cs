@@ -9,8 +9,10 @@ namespace NetNote.ViewModels;
 /// <summary>
 /// The Ctrl+K search box: searches as you type, arrows pick a result, Enter opens it, Esc closes.
 /// Opening a result is done by whoever created this (the main window), through <c>openResult</c>.
+/// With nothing typed, it lists the recently opened pages (from <c>recentPages</c>).
 /// </summary>
-public partial class SearchViewModel(SearchService search, Func<SearchResult, Task> openResult)
+public partial class SearchViewModel(
+    SearchService search, Func<SearchResult, Task> openResult, Func<IEnumerable<SearchResult>> recentPages)
     : ViewModelBase, IBlockKeyHandler
 {
     // Short pause after typing before searching, so fast typing doesn't run a query per keystroke
@@ -31,12 +33,14 @@ public partial class SearchViewModel(SearchService search, Func<SearchResult, Ta
     /// <summary>True when something was typed and nothing matched.</summary>
     [ObservableProperty] public partial bool HasNoResults { get; private set; }
 
+    /// <summary>True while the list shows recent pages instead of search results; the view adds a heading.</summary>
+    [ObservableProperty] public partial bool ShowsRecent { get; private set; }
+
     [RelayCommand]
     private void Open()
     {
         Query = "";
-        Results.Clear();
-        HasNoResults = false;
+        ShowRecent(); // Query may already have been "", so OnQueryChanged doesn't always run
         IsOpen = true;
         FocusCaret = 0;
     }
@@ -51,6 +55,13 @@ public partial class SearchViewModel(SearchService search, Func<SearchResult, Ta
     partial void OnQueryChanged(string value)
     {
         _pendingSearch?.Cancel();
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            ShowRecent();
+            return;
+        }
+
         _pendingSearch = new CancellationTokenSource();
         SearchLater(value, _pendingSearch.Token);
     }
@@ -71,11 +82,23 @@ public partial class SearchViewModel(SearchService search, Func<SearchResult, Ta
         if (ct.IsCancellationRequested)
             return; // a newer search is on its way: don't show stale results
 
+        ShowResults(results, isRecent: false);
+        HasNoResults = Results.Count == 0;
+    }
+
+    private void ShowRecent()
+    {
+        ShowResults(recentPages(), isRecent: true);
+        HasNoResults = false;
+    }
+
+    private void ShowResults(IEnumerable<SearchResult> results, bool isRecent)
+    {
         Results.Clear();
         foreach (var result in results)
             Results.Add(new SearchResultViewModel(result, this));
 
-        HasNoResults = Results.Count == 0 && !string.IsNullOrWhiteSpace(text);
+        ShowsRecent = isRecent && Results.Count > 0;
         Highlight(0);
     }
 

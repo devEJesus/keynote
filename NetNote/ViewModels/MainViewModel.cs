@@ -18,12 +18,17 @@ public partial class MainViewModel : ViewModelBase
     private readonly IDialogService _dialogs;
     private readonly NavigationHistory _history = new();
 
+    // Most recently opened pages, newest first (shown in Ctrl+K before anything is typed)
+    private const int MaxRecentPages = 8;
+    private readonly List<PageNodeViewModel> _recentPages = [];
+
     // True while Back/Forward selects a page: that selection must not be recorded as a new visit
     private bool _navigating;
 
     public SidebarViewModel Sidebar { get; }
     public SearchViewModel Search { get; }
     public SettingsViewModel Settings { get; }
+    public ShortcutsViewModel Shortcuts { get; } = new();
 
     /// <summary>Editor for the selected page; null when nothing is selected.</summary>
     [ObservableProperty] public partial PageEditorViewModel? Editor { get; set; }
@@ -37,13 +42,26 @@ public partial class MainViewModel : ViewModelBase
         _dialogs = dialogs;
         Sidebar = sidebar;
         Settings = settings;
-        Search = new SearchViewModel(search, OpenSearchResultAsync);
+        Search = new SearchViewModel(search, OpenSearchResultAsync, GetRecentPages);
 
         // React to selection changes in the sidebar
         Sidebar.PropertyChanged += OnSidebarPropertyChanged;
 
         // A new page: its editor is already open (it was just selected); put the cursor in the title
         Sidebar.PageCreated += _ => Editor?.StartWriting();
+    }
+
+    /// <summary>The page that's open, if any (remembered for the next start).</summary>
+    public Guid? CurrentPageId => Editor?.Page.Id;
+
+    /// <summary>Loads the page tree, then reopens the page that was open last time (if it still exists).</summary>
+    /// <remarks>A command, not a plain method, so that a failure reaches the app's error handler.</remarks>
+    [RelayCommand]
+    private async Task StartAsync(Guid? lastPageId)
+    {
+        await Sidebar.LoadCommand.ExecuteAsync(null);
+        if (lastPageId is { } id)
+            await Sidebar.RevealAsync(id);
     }
 
     /// <summary>Saves pending edits of the open page. Called before the app closes.</summary>
@@ -68,12 +86,31 @@ public partial class MainViewModel : ViewModelBase
 
         Editor?.LoadCommand.Execute(null);
 
+        if (Editor is not null)
+            RememberRecent(Editor.Page);
+
         if (!_navigating && previousId is { } from && Editor?.Page.Id is { } to && from != to)
         {
             _history.Visit(from);
             UpdateNavigationCommands();
         }
     }
+
+    // ---------- Recent pages ----------
+
+    private void RememberRecent(PageNodeViewModel page)
+    {
+        _recentPages.RemoveAll(p => p.Id == page.Id); // move to the front instead of listing it twice
+        _recentPages.Insert(0, page);
+        if (_recentPages.Count > MaxRecentPages)
+            _recentPages.RemoveAt(_recentPages.Count - 1);
+    }
+
+    // The open page isn't listed: you're already on it. Titles are read now, so renames show up.
+    private IEnumerable<SearchResult> GetRecentPages() =>
+        _recentPages
+            .Where(page => page.Id != CurrentPageId)
+            .Select(page => new SearchResult(page.Id, null, page.Title, ""));
 
     // ---------- Back / Forward ----------
 

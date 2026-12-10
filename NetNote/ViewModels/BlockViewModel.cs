@@ -31,7 +31,11 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
     private bool _slashMenuDismissed;
     private int _highlightedIndex;
 
-    public Guid Id { get; }
+    // True while the app (not the user's typing) sets Content: no "/" menu, shortcut or undo step for that
+    private bool _settingContent;
+
+    /// <summary>The block's id. Changes only when undo brings back a deleted block (as a new row).</summary>
+    public Guid Id { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTodo), nameof(IsImage), nameof(IsDone), nameof(Placeholder))]
@@ -117,6 +121,66 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
 
     /// <summary>Focuses this block's text. Default: caret at the end.</summary>
     public void RequestFocus(int caret = int.MaxValue) => FocusCaret = caret;
+
+    /// <summary>
+    /// Sets the text from code (split, merge, undo...) rather than from typing. It's saved like typed text,
+    /// but doesn't open the "/" menu, trigger a Markdown shortcut or count as typing for undo.
+    /// </summary>
+    internal void SetContent(string content)
+    {
+        _settingContent = true;
+        try
+        {
+            Content = content;
+        }
+        finally
+        {
+            _settingContent = false;
+        }
+    }
+
+    /// <summary>After undo re-created this deleted block as a new row: point this ViewModel at it.</summary>
+    internal void Rebind(Block block)
+    {
+        Id = block.Id;
+        Apply(block);
+    }
+
+    // ---------- Undo support ----------
+
+    /// <summary>Everything needed to put a block back the way it was.</summary>
+    internal sealed record State(
+        BlockType Type, int HeadingLevel, bool IsChecked, string Content, string[][]? Rows, string? ImagePath);
+
+    internal State CaptureState() =>
+        new(Type, HeadingLevel, IsChecked, Content, IsTable ? TableSnapshot() : null, ImagePath);
+
+    /// <summary>Saves and shows a captured state: type first, then the props that type uses, then the text.</summary>
+    internal async Task RestoreStateAsync(State state)
+    {
+        await CancelSavesAsync(); // a pending save of the current text would overwrite the restored one
+
+        var updated = await Task.Run(async () =>
+        {
+            var block = await _blocks.ChangeTypeAsync(Id, state.Type);
+            if (state.Type == BlockType.Heading)
+                block = await _blocks.SetHeadingLevelAsync(Id, state.HeadingLevel);
+            if (state.Type == BlockType.Todo)
+                block = await _blocks.SetCheckedAsync(Id, state.IsChecked);
+            if (state.Type == BlockType.Table && state.Rows is { } rows)
+                block = await _blocks.UpdateTableAsync(Id, rows);
+            if (state.Type == BlockType.Image && state.ImagePath is { } path && File.Exists(path) && block.Props.Source is null)
+                block = await _blocks.SetImageAsync(Id, path); // a re-created image block: store the picture again
+            return block;
+        });
+
+        Apply(updated);
+        SetContent(state.Content);
+
+        // Save even if the text didn't change: a re-created block is a new, empty row
+        if (HasText)
+            ScheduleSave();
+    }
 
     /// <summary>Takes over type and props from a saved block (after a type change).</summary>
     internal void Apply(Block block)
@@ -222,8 +286,10 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
     private async Task ApplySlashCommandAsync(SlashCommand command)
     {
         CloseSlashMenu();
-        Content = ""; // remove the "/query" text that opened the menu
-        await ChangeTypeAsync(command.Type, command.HeadingLevel);
+        _editor.EndTyping(); // the typed "/query" is its own undo step
+        var before = CaptureState(); // undo brings back the "/query" text too
+        SetContent(""); // remove the "/query" text that opened the menu
+        await ChangeTypeAsync(command.Type, command.HeadingLevel, before);
     }
 
     // ---------- Markdown shortcuts ----------
@@ -236,12 +302,14 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
         // Yield first, so the marker is removed after that update and not in the middle of it.
         await Task.Yield();
 
-        Content = shortcut.Rest;
-        await ChangeTypeAsync(shortcut.Type, shortcut.HeadingLevel);
+        _editor.EndTyping(); // the typed marker is its own undo step
+        var before = CaptureState(); // undo gives back the paragraph with the marker, e.g. "# "
+        SetContent(shortcut.Rest);
+        await ChangeTypeAsync(shortcut.Type, shortcut.HeadingLevel, before);
     }
 
     /// <summary>Saves a new type, then continues writing: in this block, or in a new paragraph below.</summary>
-    private async Task ChangeTypeAsync(BlockType type, int? headingLevel)
+    private async Task ChangeTypeAsync(BlockType type, int? headingLevel, State before)
     {
         var updated = await Task.Run(async () =>
         {
@@ -252,6 +320,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
         });
 
         Apply(updated);
+        _editor.RecordStateChange(this, before, CaptureState());
 
         // An image block asks for its picture right away (cancelling leaves a "Choose image" button)
         if (IsImage)
@@ -381,8 +450,12 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
         if (!_initialized)
             return;
 
-        UpdateSlashMenu();
         ScheduleSave();
+        if (_settingContent)
+            return;
+
+        UpdateSlashMenu();
+        _editor.OnTyped(this, oldValue);
 
         // Shortcuts only turn plain text into something else (a "- " inside a quote stays text)
         if (Type == BlockType.Paragraph && MarkdownShortcuts.Detect(oldValue, newValue) is { } shortcut)
@@ -471,5 +544,8 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler
     {
         var isChecked = IsChecked;
         await Task.Run(() => _blocks.SetCheckedAsync(Id, isChecked));
+
+        var after = CaptureState();
+        _editor.RecordStateChange(this, after with { IsChecked = !isChecked }, after);
     }
 }

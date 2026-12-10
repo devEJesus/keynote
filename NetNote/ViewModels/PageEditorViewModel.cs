@@ -13,7 +13,7 @@ namespace NetNote.ViewModels;
 /// A new instance is created each time a different page is selected.
 /// Handles the keys that change the list of blocks: Enter, Backspace at the start, arrows between blocks.
 /// </summary>
-public partial class PageEditorViewModel : ViewModelBase
+public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
 {
     private static readonly TimeSpan TitleSaveDelay = TimeSpan.FromMilliseconds(500);
 
@@ -234,9 +234,7 @@ public partial class PageEditorViewModel : ViewModelBase
     {
         var block = await Task.Run(() => _blocks.CreateAsync(Page.Id, BlockType.Paragraph));
 
-        var viewModel = new BlockViewModel(_blocks, this, block);
-        Blocks.Add(viewModel);
-        viewModel.RequestFocus(); // start typing right away
+        Insert(new BlockViewModel(_blocks, this, block), Blocks.Count, focus: true); // start typing right away
     }
 
     // ---------- Keys ----------
@@ -294,6 +292,17 @@ public partial class PageEditorViewModel : ViewModelBase
             case BlockKey.Down when caret.OnLastLine:
                 return FocusNeighbor(index, step: +1, caret: 0);
 
+            // Handled even when there's nothing to undo: the TextBox's own undo would get out of step with the page
+            case BlockKey.Undo:
+                if (!_busy)
+                    UndoCommand.Execute(null);
+                return true;
+
+            case BlockKey.Redo:
+                if (!_busy)
+                    RedoCommand.Execute(null);
+                return true;
+
             case BlockKey.MoveUp or BlockKey.MoveDown:
                 if (!_busy)
                     MoveBlockCommand.Execute(new BlockMove(block, key == BlockKey.MoveUp ? -1 : +1, caret.Index));
@@ -320,135 +329,310 @@ public partial class PageEditorViewModel : ViewModelBase
     }
 
     // ---------- Structural edits ----------
+    // Each edit records how to undo and redo it. Undo/redo replay these same methods; the history
+    // ignores what they record meanwhile (see UndoHistory.IsReplaying).
 
     public sealed record BlockSplit(BlockViewModel Block, int CaretIndex);
     public sealed record BlockMove(BlockViewModel Block, int Direction, int CaretIndex);
+    public sealed record BlockDrop(BlockViewModel Block, int InsertIndex);
+
+    // Runs a structural edit with further structural keys blocked until it's saved (see _busy)
+    private async Task RunBusyAsync(Func<Task> edit)
+    {
+        _busy = true;
+        try
+        {
+            await edit();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     /// <summary>Alt+Up / Alt+Down: swap the block with its neighbour.</summary>
     [RelayCommand]
     private async Task MoveBlockAsync(BlockMove move)
     {
-        var block = move.Block;
-        var index = Blocks.IndexOf(block);
+        var index = Blocks.IndexOf(move.Block);
         var target = index + move.Direction;
         if (target < 0 || target >= Blocks.Count)
             return;
 
-        // Where it goes, expressed as "after which block" (null = to the top)
-        Guid? afterId = move.Direction < 0
-            ? target > 0 ? Blocks[target - 1].Id : null
-            : Blocks[target].Id;
+        await RunBusyAsync(() => MoveToPositionAsync(move.Block, target));
+        move.Block.RequestFocus(move.CaretIndex); // its control may have been recreated: focus it again
+    }
 
-        _busy = true;
-        try
-        {
-            await Task.Run(() => _blocks.MoveAfterAsync(block.Id, afterId));
-            Blocks.Move(index, target);
-            block.RequestFocus(move.CaretIndex); // its control may have been recreated: focus it again
-        }
-        finally
-        {
-            _busy = false;
-        }
+    // Dragging a block by its handle (see BlockDragDrop)
+    bool IBlockDropHandler.CanDrop(BlockViewModel dragged, int insertIndex)
+    {
+        var index = Blocks.IndexOf(dragged);
+
+        // The gaps right before and right after the block itself would leave it where it is
+        return !_busy && index >= 0 && insertIndex != index && insertIndex != index + 1;
+    }
+
+    void IBlockDropHandler.Drop(BlockViewModel dragged, int insertIndex) =>
+        DropBlockCommand.Execute(new BlockDrop(dragged, insertIndex));
+
+    [RelayCommand]
+    private Task DropBlockAsync(BlockDrop drop)
+    {
+        // A gap index counts the block itself; its final position doesn't
+        var index = Blocks.IndexOf(drop.Block);
+        var position = drop.InsertIndex > index ? drop.InsertIndex - 1 : drop.InsertIndex;
+        return RunBusyAsync(() => MoveToPositionAsync(drop.Block, position));
+    }
+
+    /// <summary>Moves a block so that it ends up at <paramref name="position"/> in the list.</summary>
+    private async Task MoveToPositionAsync(BlockViewModel block, int position)
+    {
+        EndTyping();
+        var from = Blocks.IndexOf(block);
+        if (from == position)
+            return;
+
+        // The service wants "after which block" (null = to the top), counted without the moving block
+        var others = Blocks.Where(b => b != block).ToList();
+        Guid? afterId = position > 0 ? others[position - 1].Id : null;
+
+        await Task.Run(() => _blocks.MoveAfterAsync(block.Id, afterId));
+        Blocks.Move(from, position);
+
+        Record(() => MoveToPositionAsync(block, from), () => MoveToPositionAsync(block, position));
     }
 
     /// <summary>Enter: the text after the caret moves into a new block below.</summary>
     [RelayCommand]
-    private async Task SplitBlockAsync(BlockSplit split)
+    private Task SplitBlockAsync(BlockSplit split) => RunBusyAsync(async () =>
     {
         var block = split.Block;
+        EndTyping();
 
-        _busy = true;
-        try
+        // Enter on an empty list item ends the list: it becomes plain text instead of adding another item
+        if (block.IsListItem && block.Content.Length == 0)
         {
-            // Enter on an empty list item ends the list: it becomes plain text instead of adding another item
-            if (block.IsListItem && block.Content.Length == 0)
+            await ConvertToParagraphCoreAsync(block);
+            return;
+        }
+
+        var before = block.Content;
+        var caret = Math.Clamp(split.CaretIndex, 0, before.Length);
+
+        // Lists continue; after a heading, quote or anything else you write normal text
+        var newType = block.IsListItem ? block.Type : BlockType.Paragraph;
+
+        var created = await Task.Run(() => _blocks.InsertAfterAsync(block.Id, newType, before[caret..]));
+
+        block.SetContent(before[..caret]); // saved by the block's autosave
+
+        var newBlock = new BlockViewModel(_blocks, this, created);
+        var newState = newBlock.CaptureState();
+        Blocks.Insert(Blocks.IndexOf(block) + 1, newBlock);
+        newBlock.RequestFocus(0);
+
+        Record(
+            undo: async () =>
             {
-                await ConvertToParagraphCoreAsync(block);
-                return;
-            }
-
-            var caret = Math.Clamp(split.CaretIndex, 0, block.Content.Length);
-            var textAfter = block.Content[caret..];
-
-            // Lists continue; after a heading, quote or anything else you write normal text
-            var newType = block.IsListItem ? block.Type : BlockType.Paragraph;
-
-            var created = await Task.Run(() => _blocks.InsertAfterAsync(block.Id, newType, textAfter));
-
-            block.Content = block.Content[..caret]; // saved by the block's autosave
-
-            var newBlock = new BlockViewModel(_blocks, this, created);
-            Blocks.Insert(Blocks.IndexOf(block) + 1, newBlock);
-            newBlock.RequestFocus(0);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+                await RemoveAsync(newBlock);
+                block.SetContent(before);
+                block.RequestFocus(caret);
+            },
+            redo: async () =>
+            {
+                await RecreateAsync(newBlock, Blocks.IndexOf(block) + 1, newState);
+                block.SetContent(before[..caret]);
+                newBlock.RequestFocus(0);
+            });
+    });
 
     /// <summary>Backspace at the start of a paragraph: append its text to the block above and delete it.</summary>
     [RelayCommand]
-    private async Task MergeIntoPreviousAsync(BlockViewModel block)
+    private Task MergeIntoPreviousAsync(BlockViewModel block) => RunBusyAsync(async () =>
     {
+        EndTyping();
         var previous = Blocks[Blocks.IndexOf(block) - 1];
+        var previousBefore = previous.Content;
+        var state = block.CaptureState();
 
-        _busy = true;
-        try
-        {
-            // Its text moves to the previous block, so a pending save of this block is no longer needed
-            await block.CancelSavesAsync();
-            await Task.Run(() => _blocks.DeleteAsync(block.Id));
+        // Its text moves to the previous block; RemoveAsync also drops this block's pending save
+        await RemoveAsync(block);
+        previous.SetContent(previousBefore + state.Content); // saved by the previous block's autosave
+        previous.RequestFocus(previousBefore.Length);        // the caret goes where the two texts meet
 
-            var caret = previous.Content.Length; // where the two texts meet
-            previous.Content += block.Content;   // saved by the previous block's autosave
-            Blocks.Remove(block);
-            previous.RequestFocus(caret);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+        Record(
+            undo: async () =>
+            {
+                previous.SetContent(previousBefore);
+                await RecreateAsync(block, Blocks.IndexOf(previous) + 1, state);
+                block.RequestFocus(0);
+            },
+            redo: async () =>
+            {
+                await RemoveAsync(block);
+                previous.SetContent(previousBefore + state.Content);
+                previous.RequestFocus(previousBefore.Length);
+            });
+    });
 
     /// <summary>Adds an empty paragraph right below a block, by default with the cursor in it.</summary>
     internal async Task InsertParagraphAfterAsync(BlockViewModel block, bool focus = true)
     {
         var created = await Task.Run(() => _blocks.InsertAfterAsync(block.Id, BlockType.Paragraph));
+        Insert(new BlockViewModel(_blocks, this, created), Blocks.IndexOf(block) + 1, focus);
+    }
 
-        var newBlock = new BlockViewModel(_blocks, this, created);
-        Blocks.Insert(Blocks.IndexOf(block) + 1, newBlock);
+    // Shows a block that was just created, and records it (undo removes it again)
+    private void Insert(BlockViewModel newBlock, int index, bool focus)
+    {
+        EndTyping();
+        var state = newBlock.CaptureState();
+        Blocks.Insert(index, newBlock);
         if (focus)
             newBlock.RequestFocus(0);
+
+        Record(() => RemoveAsync(newBlock), () => RecreateAsync(newBlock, index, state));
     }
 
     /// <summary>Deletes a block (soft delete) and removes it from the page.</summary>
     [RelayCommand]
     internal async Task DeleteBlockAsync(BlockViewModel block)
     {
+        EndTyping();
+        var index = Blocks.IndexOf(block);
+        var state = block.CaptureState();
+
+        await RemoveAsync(block);
+
+        Record(() => RecreateAsync(block, index, state), () => RemoveAsync(block));
+    }
+
+    // Deletes a block without recording anything (the callers record their own step)
+    private async Task RemoveAsync(BlockViewModel block)
+    {
         await block.CancelSavesAsync(); // a late autosave would hit a deleted block
         await Task.Run(() => _blocks.DeleteAsync(block.Id));
         Blocks.Remove(block);
     }
 
-    [RelayCommand]
-    private async Task ConvertToParagraphAsync(BlockViewModel block)
+    /// <summary>
+    /// Undo of a delete: there is no "undelete" for blocks, so a new row is created at the same place
+    /// and given the old block's type, props and text. The same ViewModel takes over the new row, so
+    /// older undo steps that refer to it keep working.
+    /// </summary>
+    private async Task RecreateAsync(BlockViewModel block, int index, BlockViewModel.State state)
     {
-        _busy = true;
-        try
+        var created = await Task.Run(async () =>
         {
-            await ConvertToParagraphCoreAsync(block);
-        }
-        finally
-        {
-            _busy = false;
-        }
+            if (index > 0)
+                return await _blocks.InsertAfterAsync(Blocks[index - 1].Id, BlockType.Paragraph);
+
+            var first = await _blocks.CreateAsync(Page.Id, BlockType.Paragraph);
+            return await _blocks.MoveAfterAsync(first.Id, null); // to the top
+        });
+
+        block.Rebind(created);
+        Blocks.Insert(index, block);
+        await block.RestoreStateAsync(state);
     }
+
+    [RelayCommand]
+    private Task ConvertToParagraphAsync(BlockViewModel block) => RunBusyAsync(() =>
+    {
+        EndTyping();
+        return ConvertToParagraphCoreAsync(block);
+    });
 
     private async Task ConvertToParagraphCoreAsync(BlockViewModel block)
     {
+        var before = block.CaptureState();
         var updated = await Task.Run(() => _blocks.ChangeTypeAsync(block.Id, BlockType.Paragraph));
         block.Apply(updated);
+        RecordStateChange(block, before, block.CaptureState());
     }
+
+    // ---------- Undo / redo ----------
+
+    // A pause in typing longer than this starts a new undo step, so Ctrl+Z doesn't remove one letter at a time
+    private const long TypingPauseMs = 1000;
+
+    private readonly UndoHistory _history = new();
+
+    // Typing not yet recorded as an undo step: which block, its text before, when the last key came
+    private BlockViewModel? _typingBlock;
+    private string _typingBefore = "";
+    private long _lastTypedAt;
+
+    private void Record(Func<Task> undo, Func<Task> redo)
+    {
+        EndTyping();
+        _history.Record(new UndoAction(undo, redo));
+    }
+
+    /// <summary>A block's type or props changed (e.g. "/" menu, a Markdown shortcut, a checkbox).</summary>
+    internal void RecordStateChange(BlockViewModel block, BlockViewModel.State before, BlockViewModel.State after) =>
+        Record(
+            async () =>
+            {
+                await block.RestoreStateAsync(before);
+                block.RequestFocus(0);
+            },
+            async () =>
+            {
+                await block.RestoreStateAsync(after);
+                block.RequestFocus(0);
+            });
+
+    /// <summary>The user typed in a block: joins the current typing step, or starts a new one.</summary>
+    internal void OnTyped(BlockViewModel block, string before)
+    {
+        var now = Environment.TickCount64;
+        if (_typingBlock != block || now - _lastTypedAt > TypingPauseMs)
+        {
+            EndTyping();
+            _typingBlock = block;
+            _typingBefore = before;
+        }
+
+        _lastTypedAt = now;
+        _history.ClearRedo(); // new text: what was undone can't be redone on top of it
+    }
+
+    /// <summary>Records the typing so far as one undo step. Called before any other edit.</summary>
+    internal void EndTyping()
+    {
+        if (_typingBlock is not { } block)
+            return;
+
+        _typingBlock = null;
+        var before = _typingBefore;
+        var after = block.Content;
+        if (before == after)
+            return;
+
+        _history.Record(new UndoAction(
+            () => SetTextAsync(block, before),
+            () => SetTextAsync(block, after)));
+    }
+
+    private static Task SetTextAsync(BlockViewModel block, string text)
+    {
+        block.SetContent(text);
+        block.RequestFocus();
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private Task UndoAsync() => RunBusyAsync(() =>
+    {
+        EndTyping(); // Ctrl+Z right after typing undoes that typing
+        return _history.UndoAsync();
+    });
+
+    [RelayCommand]
+    private Task RedoAsync() => RunBusyAsync(() =>
+    {
+        EndTyping();
+        return _history.RedoAsync();
+    });
 }

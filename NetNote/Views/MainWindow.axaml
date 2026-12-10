@@ -20,6 +20,10 @@
         <KeyBinding Gesture="Ctrl+K" Command="{Binding Search.OpenCommand}" />
         <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}" />
         <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}" />
+        <KeyBinding Gesture="Ctrl+OemQuestion" Command="{Binding Shortcuts.ToggleCommand}" />
+        <KeyBinding Gesture="F1" Command="{Binding Shortcuts.ToggleCommand}" />
+        <!-- Reached only if nothing focused handled Esc first (e.g. the "/" menu or the search box) -->
+        <KeyBinding Gesture="Escape" Command="{Binding Shortcuts.CloseCommand}" />
     </Window.KeyBindings>
 
     <Window.Styles>
@@ -52,7 +56,7 @@
     </Window.Styles>
 
     <!-- Two columns: resizable sidebar (within limits), content takes the rest -->
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="260" MinWidth="180" MaxWidth="480" />
             <ColumnDefinition Width="*" />
@@ -86,6 +90,17 @@
                         <TextBlock Text="&#x1F50D;  Search" />
                     </DockPanel>
                 </Button>
+                <Button DockPanel.Dock="Bottom"
+                        Content="&#x2328;  Shortcuts"
+                        Command="{Binding Shortcuts.ToggleCommand}"
+                        ToolTip.Tip="Ctrl+/ or F1"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Margin="8,0,8,8"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
                 <!-- Settings: the theme for now -->
                 <Button DockPanel.Dock="Bottom"
                         Content="&#x2699;  Theme"
@@ -143,6 +158,61 @@
             </Panel>
         </Panel>
 
+        <!-- Keyboard shortcuts (Ctrl+/, F1): over the whole window; Esc or a click outside closes it -->
+        <Panel Grid.Column="0" Grid.ColumnSpan="2" IsVisible="{Binding Shortcuts.IsOpen}">
+            <Button Classes="backdrop"
+                    Command="{Binding Shortcuts.CloseCommand}"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    BorderThickness="0"
+                    CornerRadius="0" />
+
+            <Border VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    Width="620"
+                    Margin="16"
+                    Padding="20,16"
+                    CornerRadius="8"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    BoxShadow="0 8 24 0 #44000000">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Classes="nav" Content="&#x2715;"
+                                Command="{Binding Shortcuts.CloseCommand}" />
+                        <TextBlock Text="Keyboard shortcuts" FontSize="18" FontWeight="SemiBold" />
+                    </DockPanel>
+
+                    <ScrollViewer MaxHeight="520">
+                        <ItemsControl ItemsSource="{x:Static vm:ShortcutsViewModel.Groups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="vm:ShortcutGroup">
+                                    <StackPanel Margin="0,8,0,4">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,4"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <ItemsControl ItemsSource="{Binding Shortcuts}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="vm:Shortcut">
+                                                    <Grid ColumnDefinitions="180,*" Margin="0,3">
+                                                        <TextBlock Text="{Binding Keys}"
+                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
+                                                                   FontSize="13" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Description}"
+                                                                   TextWrapping="Wrap" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Panel>
+
         <!-- Search (Ctrl+K): over the whole window -->
         <Panel Grid.Column="0" Grid.ColumnSpan="2" IsVisible="{Binding Search.IsOpen}">
             <Button Classes="backdrop"
@@ -168,6 +238,12 @@
                              FontSize="16"
                              behaviors:FocusRequest.Caret="{Binding Search.FocusCaret, Mode=TwoWay}"
                              behaviors:BlockKeyboard.Handler="{Binding Search}" />
+
+                    <TextBlock IsVisible="{Binding Search.ShowsRecent}"
+                               Text="Recent pages"
+                               Margin="10,2,10,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
 
                     <TextBlock IsVisible="{Binding Search.HasNoResults}"
                                Text="No results"

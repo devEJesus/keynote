@@ -1,0 +1,58 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace NetNote.ViewModels;
+
+public sealed record Shortcut(string Keys, string Description);
+
+public sealed record ShortcutGroup(string Title, IReadOnlyList<Shortcut> Shortcuts);
+
+/// <summary>The keyboard shortcut overlay (Ctrl+/ or F1). The list lives here, in one place.</summary>
+public partial class ShortcutsViewModel : ViewModelBase
+{
+    public static IReadOnlyList<ShortcutGroup> Groups { get; } =
+    [
+        new("Writing",
+        [
+            new("Enter", "New block (in code: new line)"),
+            new("Shift+Enter", "Line break inside the block"),
+            new("/", "Change the block type"),
+            new("Backspace at start", "Back to text, or merge with the block above"),
+            new("↑  ↓", "Move between blocks"),
+            new("Alt+↑  Alt+↓", "Move the block up or down"),
+            new("Drag ⠿", "Move the block anywhere"),
+            new("Ctrl+Z  Ctrl+Y", "Undo / redo block changes"),
+        ]),
+        new("Markdown, at the start of a block",
+        [
+            new("#  ##  ###", "Heading 1, 2, 3 (then a space)"),
+            new("-  *  +", "Bulleted list (then a space)"),
+            new("1.", "Numbered list (then a space)"),
+            new("[]", "To-do (then a space)"),
+            new(">", "Quote (then a space)"),
+            new("---", "Divider"),
+            new("```", "Code"),
+        ]),
+        new("Pages",
+        [
+            new("Ctrl+K", "Search (empty: recent pages)"),
+            new("Alt+←  Alt+→", "Back / forward (also the mouse's side buttons)"),
+            new("F2", "Rename the page (sidebar)"),
+            new("Delete", "Delete the page (sidebar)"),
+            new("Alt+↑  Alt+↓", "Move the page (sidebar)"),
+        ]),
+        new("Tables",
+        [
+            new("Tab", "Next cell"),
+            new("Right-click", "Insert or delete rows and columns"),
+        ]),
+    ];
+
+    [ObservableProperty] public partial bool IsOpen { get; private set; }
+
+    [RelayCommand]
+    private void Toggle() => IsOpen = !IsOpen;
+
+    [RelayCommand]
+    private void Close() => IsOpen = false;
+}
