@@ -57,6 +57,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     [NotifyPropertyChangedFor(nameof(IsBulleted), nameof(IsNumbered), nameof(IsQuote), nameof(IsCode))]
     [NotifyPropertyChangedFor(nameof(IsDivider), nameof(HasText), nameof(IsListItem), nameof(HasImage))]
     [NotifyPropertyChangedFor(nameof(IsTable), nameof(ShowsFormatted), nameof(IsCallout), nameof(IsToggle))]
+    [NotifyPropertyChangedFor(nameof(ShowsHighlighted))]
     public partial BlockType Type { get; private set; }
 
     [ObservableProperty]
@@ -77,6 +78,32 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     public bool IsTable => Type == BlockType.Table;
     public bool IsCallout => Type == BlockType.Callout;
     public bool IsToggle => Type == BlockType.Toggle;
+
+    /// <summary>Code: its language ("csharp"...), null = plain text.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsHighlighted), nameof(LanguageLabel))]
+    public partial string? CodeLanguage { get; private set; }
+
+    /// <summary>A code block in a language the highlighter knows: shown in colour while not being edited.</summary>
+    public bool ShowsHighlighted => IsCode && CodeHighlighter.Normalize(CodeLanguage) is not null;
+
+    public string LanguageLabel => CodeLanguage ?? "Plain text";
+
+    private IReadOnlyList<LanguageChoiceViewModel>? _languageChoices;
+
+    /// <summary>The language menu of a code block (built when first opened).</summary>
+    public IReadOnlyList<LanguageChoiceViewModel> LanguageChoices => _languageChoices ??=
+        new[] { new LanguageChoiceViewModel(null, this) }
+            .Concat(CodeHighlighter.Names.Select(name => new LanguageChoiceViewModel(name, this)))
+            .ToList();
+
+    [RelayCommand]
+    private async Task SetLanguageAsync(string? language)
+    {
+        var before = CaptureState();
+        Apply(await Task.Run(() => _blocks.SetCodeLanguageAsync(Id, language)));
+        _editor.RecordStateChange(this, before, CaptureState());
+    }
 
     /// <summary>Callout: its emoji (click to change).</summary>
     [ObservableProperty] public partial string? CalloutIcon { get; private set; }
@@ -189,10 +216,10 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     /// <summary>Everything needed to put a block back the way it was.</summary>
     internal sealed record State(
         BlockType Type, int HeadingLevel, bool IsChecked, string Content, string[][]? Rows, string? ImagePath,
-        string? CalloutIcon = null, bool IsCollapsed = false);
+        string? CalloutIcon = null, bool IsCollapsed = false, string? CodeLanguage = null);
 
     internal State CaptureState() =>
-        new(Type, HeadingLevel, IsChecked, Content, IsTable ? TableSnapshot() : null, ImagePath, CalloutIcon, IsCollapsed);
+        new(Type, HeadingLevel, IsChecked, Content, IsTable ? TableSnapshot() : null, ImagePath, CalloutIcon, IsCollapsed, CodeLanguage);
 
     /// <summary>Saves and shows a captured state: type first, then the props that type uses, then the text.</summary>
     internal async Task RestoreStateAsync(State state)
@@ -212,6 +239,8 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
                 block = await _blocks.SetCalloutIconAsync(Id, icon);
             if (state.Type == BlockType.Toggle)
                 block = await _blocks.SetCollapsedAsync(Id, state.IsCollapsed);
+            if (state.Type == BlockType.Code)
+                block = await _blocks.SetCodeLanguageAsync(Id, state.CodeLanguage);
             return block;
         });
 
@@ -229,6 +258,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         Type = block.Type;
         HeadingLevel = block.Props.Level ?? 1;
         CalloutIcon = block.Props.Icon;
+        CodeLanguage = block.Props.Language;
         IsCollapsed = block.Props.Collapsed ?? false;
         IsChecked = block.Props.Checked ?? false;
         ImagePath = block.Props.Source is { } source ? _blocks.GetFilePath(source) : null;
@@ -858,4 +888,13 @@ public partial class LinkItemViewModel(Page page, BlockViewModel owner) : ViewMo
 
     [RelayCommand]
     private void Choose() => owner.ChooseLink(Page);
+}
+
+/// <summary>One entry of a code block's language menu (null = plain text).</summary>
+public partial class LanguageChoiceViewModel(string? language, BlockViewModel owner) : ViewModelBase
+{
+    public string Label => language ?? "Plain text";
+
+    [RelayCommand]
+    private void Choose() => owner.SetLanguageCommand.Execute(language);
 }

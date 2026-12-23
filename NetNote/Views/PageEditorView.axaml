@@ -9,6 +9,26 @@
              x:Class="NetNote.Views.PageEditorView"
              x:DataType="vm:PageEditorViewModel">
 
+    <!-- Code highlighting colours, one set per theme -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="CodeKeywordBrush" Color="#0000C0" />
+                    <SolidColorBrush x:Key="CodeStringBrush" Color="#A31515" />
+                    <SolidColorBrush x:Key="CodeCommentBrush" Color="#008000" />
+                    <SolidColorBrush x:Key="CodeNumberBrush" Color="#098658" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="CodeKeywordBrush" Color="#569CD6" />
+                    <SolidColorBrush x:Key="CodeStringBrush" Color="#CE9178" />
+                    <SolidColorBrush x:Key="CodeCommentBrush" Color="#6A9955" />
+                    <SolidColorBrush x:Key="CodeNumberBrush" Color="#B5CEA8" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
     <UserControl.Styles>
         <!-- Small flat buttons above the title -->
         <Style Selector="Button.headerAction">
@@ -75,6 +95,28 @@
         </Style>
         <Style Selector="TextBlock.rendered.done">
             <Setter Property="Opacity" Value="0.5" />
+        </Style>
+        <Style Selector="TextBlock.rendered.code">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style Selector="TextBox.block.highlighted:not(:focus)">
+            <Setter Property="Foreground" Value="Transparent" />
+        </Style>
+        <!-- Language menu of a code block: faint until the block is hovered -->
+        <Style Selector="Button.language">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.blockBody:pointerover Button.language">
+            <Setter Property="Opacity" Value="1" />
         </Style>
         <!-- Its raw Markdown stays in place (for clicks and layout) but invisible -->
         <Style Selector="TextBox.block.formatted:not(:focus)">
@@ -463,6 +505,7 @@
                                                      Classes.done="{Binding IsDone}"
                                                      Classes.code="{Binding IsCode}"
                                                      Classes.formatted="{Binding ShowsFormatted}"
+                                                     Classes.highlighted="{Binding ShowsHighlighted}"
                                                      Text="{Binding Content, Mode=TwoWay}"
                                                      behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}"
                                                      behaviors:FocusRequest.Selection="{Binding SelectionRequest, Mode=TwoWay}"
@@ -485,6 +528,37 @@
                                                     </MultiBinding>
                                                 </TextBlock.IsVisible>
                                             </TextBlock>
+
+                                            <!-- Code in colour while the block isn't being edited (clicks go through to the TextBox) -->
+                                            <TextBlock Classes="rendered code"
+                                                       IsHitTestVisible="False"
+                                                       behaviors:CodeHighlightText.Language="{Binding CodeLanguage}"
+                                                       behaviors:CodeHighlightText.Source="{Binding Content}">
+                                                <TextBlock.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="ShowsHighlighted" />
+                                                        <Binding Path="!IsFocused" ElementName="BlockText" />
+                                                    </MultiBinding>
+                                                </TextBlock.IsVisible>
+                                            </TextBlock>
+
+                                            <!-- Code: language menu in the top right corner -->
+                                            <Button Classes="language" IsVisible="{Binding IsCode}" Content="{Binding LanguageLabel}">
+                                                <Button.Flyout>
+                                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                                        <ScrollViewer MaxHeight="300">
+                                                            <ItemsControl ItemsSource="{Binding LanguageChoices}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate DataType="vm:LanguageChoiceViewModel">
+                                                                        <Button Classes="slashItem" Focusable="True" Content="{Binding Label}"
+                                                                                Command="{Binding ChooseCommand}" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </ScrollViewer>
+                                                    </Flyout>
+                                                </Button.Flyout>
+                                            </Button>
 
                                             <!-- "/" menu, shown under the block while the text starts with "/" -->
                                             <Popup IsOpen="{Binding IsSlashMenuOpen}"
