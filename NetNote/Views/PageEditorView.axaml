@@ -123,9 +123,17 @@
             <Setter Property="VerticalAlignment" Value="Top" />
             <Setter Property="Focusable" Value="False" />
         </Style>
+        <!-- Selected blocks -->
+        <Style Selector="Grid.blockRow.selected">
+            <Setter Property="Background">
+                <SolidColorBrush Color="{DynamicResource SystemAccentColor}" Opacity="0.25" />
+            </Setter>
+        </Style>
         <!-- The block with the current find match -->
         <Style Selector="Grid.blockRow.findMatch">
-            <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+            <Setter Property="Background">
+                <SolidColorBrush Color="{DynamicResource SystemAccentColor}" Opacity="0.12" />
+            </Setter>
         </Style>
         <Style Selector="Border.blockBody.code">
             <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
@@ -289,7 +297,26 @@
                      behaviors:FocusRequest.Caret="{Binding TitleFocusCaret, Mode=TwoWay}"
                      behaviors:BlockKeyboard.Handler="{Binding TitleKeys}" />
 
+            <!-- While blocks are selected, this list has the keyboard focus and these keys act on the selection -->
+            <Border Focusable="True"
+                    Background="Transparent"
+                    behaviors:FocusRequest.Now="{Binding FocusBlockList, Mode=TwoWay}">
+            <Border.KeyBindings>
+                <KeyBinding Gesture="Escape" Command="{Binding ClearSelectionCommand}" />
+                <KeyBinding Gesture="Enter" Command="{Binding EditSelectedCommand}" />
+                <KeyBinding Gesture="Up" Command="{Binding MoveSelectionCommand}" CommandParameter="{x:Static vm:Direction.Up}" />
+                <KeyBinding Gesture="Down" Command="{Binding MoveSelectionCommand}" CommandParameter="{x:Static vm:Direction.Down}" />
+                <KeyBinding Gesture="Shift+Up" Command="{Binding ExtendSelectionCommand}" CommandParameter="{x:Static vm:Direction.Up}" />
+                <KeyBinding Gesture="Shift+Down" Command="{Binding ExtendSelectionCommand}" CommandParameter="{x:Static vm:Direction.Down}" />
+                <KeyBinding Gesture="Delete" Command="{Binding DeleteSelectedCommand}" />
+                <KeyBinding Gesture="Back" Command="{Binding DeleteSelectedCommand}" />
+                <KeyBinding Gesture="Ctrl+C" Command="{Binding CopySelectedCommand}" />
+                <KeyBinding Gesture="Ctrl+X" Command="{Binding CutSelectedCommand}" />
+                <KeyBinding Gesture="Tab" Command="{Binding IndentSelectedCommand}" />
+                <KeyBinding Gesture="Shift+Tab" Command="{Binding OutdentSelectedCommand}" />
+            </Border.KeyBindings>
             <ItemsControl ItemsSource="{Binding Blocks}"
+                          behaviors:ShiftClickSelect.Handler="{Binding}"
                           behaviors:BlockDragDrop.Handler="{Binding}"
                           behaviors:ScrollRequest.Index="{Binding ScrollRequest, Mode=TwoWay}">
                 <!-- Virtualizing: only blocks visible in the ScrollViewer get controls -->
@@ -304,6 +331,7 @@
                         <!-- The negative margin puts the handle in the page margin, so the text stays aligned with the title -->
                         <Grid Classes="blockRow" ColumnDefinitions="24,Auto,*" Margin="-24,0,0,0" Background="Transparent"
                               Classes.findMatch="{Binding IsFindMatch}"
+                              Classes.selected="{Binding IsSelected}"
                               IsVisible="{Binding !IsHidden}">
                             <!-- Drop line while dragging a block (BlockDragDrop marks the container) -->
                             <Border Grid.Column="2" Classes="dropLine" VerticalAlignment="Top" />
@@ -514,6 +542,8 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </Border>
+
 
             <!-- Empty page hint -->
             <TextBlock IsVisible="{Binding IsEmpty}"

@@ -44,6 +44,7 @@ public partial class App : Application
         services.AddSingleton<BackupService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<ISettingsStore>(_ => new JsonSettingsStore(Path.Combine(appFolder, "settings.json")));
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddTransient<SettingsViewModel>();

@@ -33,11 +33,13 @@ public static class BlockKeyboard
                 // Tunnel: we see the key before the TextBox does, so we can stop it (e.g. Enter adding a line break)
                 textBox.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
                 textBox.LostFocus += OnLostFocus;
+                textBox.GotFocus += OnGotFocus;
             }
             else if (args.NewValue is null)
             {
                 textBox.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
                 textBox.LostFocus -= OnLostFocus;
+                textBox.GotFocus -= OnGotFocus;
             }
         });
     }
@@ -65,11 +67,21 @@ public static class BlockKeyboard
             (Key.I, KeyModifiers.Control) => BlockKey.Italic,
             (Key.E, KeyModifiers.Control) => BlockKey.InlineCode,
             (Key.X, KeyModifiers.Control | KeyModifiers.Shift) => BlockKey.Strike,
+            (Key.V, KeyModifiers.Control) => BlockKey.Paste,
+            (Key.Insert, KeyModifiers.Shift) => BlockKey.Paste,
+            (Key.Up, KeyModifiers.Shift) => BlockKey.SelectUp,
+            (Key.Down, KeyModifiers.Shift) => BlockKey.SelectDown,
             _ => null
         };
 
         if (key is not null && handler.OnKey(key.Value, GetCaret(textBox)))
             e.Handled = true;
+    }
+
+    private static void OnGotFocus(object? sender, FocusChangedEventArgs e)
+    {
+        if (sender is TextBox textBox)
+            GetHandler(textBox)?.OnFocused();
     }
 
     private static void OnLostFocus(object? sender, RoutedEventArgs e)

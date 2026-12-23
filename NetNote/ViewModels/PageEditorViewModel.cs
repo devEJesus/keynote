@@ -14,7 +14,7 @@ namespace NetNote.ViewModels;
 /// A new instance is created each time a different page is selected.
 /// Handles the keys that change the list of blocks: Enter, Backspace at the start, arrows between blocks.
 /// </summary>
-public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
+public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBlockSelectionHandler
 {
     private static readonly TimeSpan TitleSaveDelay = TimeSpan.FromMilliseconds(500);
 
@@ -59,9 +59,14 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
 
     private readonly Func<Guid, Task> _openPage;
 
+    /// <summary>For copying and pasting blocks.</summary>
+    internal IClipboardService Clipboard { get; }
+
     public PageEditorViewModel(
-        BlockService blocks, PageService pages, IDialogService dialogs, PageNodeViewModel page, Func<Guid, Task> openPage)
+        BlockService blocks, PageService pages, IDialogService dialogs, IClipboardService clipboard,
+        PageNodeViewModel page, Func<Guid, Task> openPage)
     {
+        Clipboard = clipboard;
         _blocks = blocks;
         _pages = pages;
         _openPage = openPage;
@@ -450,6 +455,261 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         }
     }
 
+    // ---------- Paste ----------
+
+    /// <summary>Saves Markdown blocks right below a block (after what's nested in it), as one undo step.</summary>
+    internal Task PasteBlocksAsync(BlockViewModel block, IReadOnlyList<Core.Import.ParsedBlock> parsed) => RunBusyAsync(async () =>
+    {
+        EndTyping();
+
+        // Copied blocks link their images by local path (see CopySelectedAsync); other links can't be stored
+        static string? LocalFile(string link) =>
+            Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.IsFile ? uri.LocalPath
+            : Path.IsPathFullyQualified(link) ? link
+            : null;
+
+        var saved = await Task.Run(() => _blocks.InsertParsedAsync(Page.Id, block.Id, parsed, LocalFile));
+        var created = saved.Select(b => new BlockViewModel(_blocks, this, b)).ToList();
+        foreach (var viewModel in created)
+            Blocks.Add(viewModel); // SyncOrderAsync puts them in place, nested as saved
+        await SyncOrderAsync();
+
+        RecordRemovable(created.Where(b => created.All(other => other.Id != b.ParentId)).ToList());
+        created[^1].RequestFocus();
+    });
+
+    /// <summary>An image from the clipboard: a new image block right below.</summary>
+    internal Task PasteImageAsync(BlockViewModel block, string file, bool deleteFile) => RunBusyAsync(async () =>
+    {
+        try
+        {
+            var newBlock = await CreateBelowAsync(block, BlockType.Image);
+            var index = IndexBelow(block);
+            newBlock.Apply(await Task.Run(() => _blocks.SetImageAsync(newBlock.Id, file)));
+            Insert(newBlock, index, focus: false);
+        }
+        finally
+        {
+            if (deleteFile)
+                File.Delete(file);
+        }
+    });
+
+    /// <summary>
+    /// Records blocks that were just added (each with what's nested in it) as one undo step:
+    /// undo deletes them, redo brings them back.
+    /// </summary>
+    private void RecordRemovable(IReadOnlyList<BlockViewModel> roots)
+    {
+        var restore = roots.Select(r =>
+        {
+            var subtree = Subtree(r);
+            return (Blocks: subtree, Index: Blocks.IndexOf(r), States: subtree.Select(b => b.CaptureState()).ToList());
+        }).ToList();
+
+        Record(
+            undo: async () =>
+            {
+                foreach (var root in roots.Reverse())
+                    await RemoveAsync(root);
+            },
+            redo: async () =>
+            {
+                foreach (var (subtree, index, states) in restore)
+                    await RestoreAsync(subtree, index, states);
+            });
+    }
+
+    // ---------- Selecting several blocks ----------
+    // Esc in a block, Shift+Up/Down past its first/last line, or Shift+click start a selection of whole
+    // blocks. The keyboard focus then moves to the block list itself, whose key bindings act on the selection.
+
+    private BlockViewModel? _anchor;        // where the selection started
+    private BlockViewModel? _active;        // the end that moves with Shift+arrows
+    private BlockViewModel? _focusedBlock;  // the last block typed in (the start for Shift+click)
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ClearSelectionCommand), nameof(DeleteSelectedCommand), nameof(CopySelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CutSelectedCommand), nameof(IndentSelectedCommand), nameof(OutdentSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MoveSelectionCommand), nameof(ExtendSelectionCommand), nameof(EditSelectedCommand))]
+    public partial bool HasSelection { get; private set; }
+
+    /// <summary>Set to give the block list the keyboard focus (see FocusRequest.Now).</summary>
+    [ObservableProperty] public partial bool FocusBlockList { get; set; }
+
+    internal void OnBlockFocused(BlockViewModel block)
+    {
+        _focusedBlock = block;
+        ClearSelection(); // typing in a block ends a block selection
+    }
+
+    internal void SelectBlock(BlockViewModel block) => Select(block, block);
+
+    internal void StartSelection(BlockViewModel block, int direction)
+    {
+        var next = Neighbor(block, direction);
+        Select(block, next ?? block);
+    }
+
+    void IBlockSelectionHandler.SelectTo(BlockViewModel block) => Select(_anchor ?? _focusedBlock ?? block, block);
+
+    private void Select(BlockViewModel anchor, BlockViewModel active)
+    {
+        EndTyping();
+        _anchor = anchor;
+        _active = active;
+        HighlightSelection();
+        FocusBlockList = true;
+    }
+
+    // The selected range, from top to bottom, including everything nested in its blocks
+    private List<BlockViewModel> SelectedBlocks()
+    {
+        if (_anchor is null || _active is null || !Blocks.Contains(_anchor) || !Blocks.Contains(_active))
+            return [];
+
+        var first = Math.Min(Blocks.IndexOf(_anchor), Blocks.IndexOf(_active));
+        var last = Math.Max(Blocks.IndexOf(_anchor), Blocks.IndexOf(_active));
+        last = Math.Max(last, Blocks.IndexOf(Subtree(Blocks[last])[^1]));
+        return Blocks.Skip(first).Take(last - first + 1).ToList();
+    }
+
+    // The selected blocks that aren't nested in another selected block (deleting those takes the rest along)
+    private List<BlockViewModel> SelectedRoots()
+    {
+        var selected = SelectedBlocks();
+        var ids = selected.Select(b => b.Id).ToHashSet();
+        return selected.Where(b => b.ParentId is not { } parentId || !ids.Contains(parentId)).ToList();
+    }
+
+    private void HighlightSelection()
+    {
+        var selected = SelectedBlocks().ToHashSet();
+        foreach (var block in Blocks)
+            block.IsSelected = selected.Contains(block);
+        HasSelection = selected.Count > 0;
+    }
+
+    private BlockViewModel? Neighbor(BlockViewModel block, int direction)
+    {
+        for (var i = Blocks.IndexOf(block) + direction; i >= 0 && i < Blocks.Count; i += direction)
+        {
+            if (!Blocks[i].IsHidden)
+                return Blocks[i];
+        }
+
+        return null;
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void ClearSelection()
+    {
+        _anchor = _active = null;
+        HighlightSelection();
+    }
+
+    /// <summary>Up/Down: select the block above/below instead.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void MoveSelection(int direction)
+    {
+        if (Neighbor(_active!, direction) is { } next)
+            Select(next, next);
+    }
+
+    /// <summary>Shift+Up/Down: grow or shrink the selection.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void ExtendSelection(int direction)
+    {
+        if (Neighbor(_active!, direction) is { } next)
+            Select(_anchor!, next);
+    }
+
+    /// <summary>Enter: back to typing in the selected block.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void EditSelected()
+    {
+        var block = _active!;
+        ClearSelection();
+        if (block.HasText)
+            block.RequestFocus();
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task DeleteSelectedAsync() => RunBusyAsync(async () =>
+    {
+        var roots = SelectedRoots();
+        var above = Neighbor(roots[0], -1);
+        ClearSelection();
+
+        // Bottom to top, so the indexes kept for undo stay right
+        var removed = new List<(List<BlockViewModel> Blocks, int Index, List<BlockViewModel.State> States)>();
+        foreach (var root in Enumerable.Reverse(roots))
+        {
+            var subtree = Subtree(root);
+            removed.Add((subtree, Blocks.IndexOf(root), subtree.Select(b => b.CaptureState()).ToList()));
+            await RemoveAsync(root);
+        }
+
+        Record(
+            undo: async () =>
+            {
+                foreach (var (subtree, index, states) in Enumerable.Reverse(removed))
+                    await RestoreAsync(subtree, index, states);
+            },
+            redo: async () =>
+            {
+                foreach (var root in Enumerable.Reverse(roots))
+                    await RemoveAsync(root);
+            });
+
+        above?.RequestFocus();
+    });
+
+    /// <summary>Ctrl+C: the selected blocks as Markdown (pasting them back into NetNote recreates them).</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private async Task CopySelectedAsync()
+    {
+        var ids = SelectedBlocks().Select(b => b.Id).ToHashSet();
+        var saved = await Task.Run(() => _blocks.GetByPageAsync(Page.Id));
+        var markdown = Core.Export.MarkdownWriter.WriteBlocks(
+            saved.Where(b => ids.Contains(b.Id)).ToList(),
+            source => new Uri(_blocks.GetFilePath(source)).AbsoluteUri);
+        await Clipboard.SetTextAsync(markdown);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private async Task CutSelectedAsync()
+    {
+        await CopySelectedAsync();
+        await DeleteSelectedAsync();
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task IndentSelectedAsync() => NestSelectedAsync(_blocks.IndentAsync);
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private Task OutdentSelectedAsync() => NestSelectedAsync(_blocks.OutdentAsync);
+
+    // Indents/outdents each top-most selected block, top to bottom, as one undo step; the selection stays
+    private Task NestSelectedAsync(Func<Guid, CancellationToken, Task<Block>> nest)
+    {
+        var roots = SelectedRoots();
+        return RunBusyAsync(() => RearrangeAsync(async () =>
+        {
+            foreach (var root in roots)
+            {
+                try
+                {
+                    await nest(root.Id, CancellationToken.None);
+                }
+                catch (InvalidOperationException)
+                {
+                    // This one can't go further (first in its list, or already at the top level): skip it
+                }
+            }
+        }, focus: null, caret: 0));
+    }
+
     // ---------- Find in page ----------
 
     /// <summary>The Ctrl+F bar.</summary>
@@ -509,14 +769,14 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     /// touches depends on the case (an outdent adopts the following siblings), so the positions of all
     /// blocks are compared before and after; undo and redo put the ones that differ back.
     /// </summary>
-    private async Task RearrangeAsync(Func<Task> change, BlockViewModel focus, int caret)
+    private async Task RearrangeAsync(Func<Task> change, BlockViewModel? focus, int caret)
     {
         EndTyping();
         var before = Positions(await Task.Run(() => _blocks.GetByPageAsync(Page.Id)));
 
         await Task.Run(change);
         var after = Positions(await SyncOrderAsync());
-        focus.RequestFocus(caret); // its control may have been recreated: focus it again
+        focus?.RequestFocus(caret); // its control may have been recreated: focus it again
 
         var undo = before.Values.Where(p => after.TryGetValue(p.Id, out var now) && now != p).ToList();
         var redo = after.Values.Where(p => before.TryGetValue(p.Id, out var then) && then != p).ToList();
@@ -526,11 +786,11 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         Record(() => SetPositionsAsync(undo, focus, caret), () => SetPositionsAsync(redo, focus, caret));
     }
 
-    private async Task SetPositionsAsync(IReadOnlyList<BlockPosition> positions, BlockViewModel focus, int caret)
+    private async Task SetPositionsAsync(IReadOnlyList<BlockPosition> positions, BlockViewModel? focus, int caret)
     {
         await Task.Run(() => _blocks.SetPositionsAsync(positions));
         await SyncOrderAsync();
-        focus.RequestFocus(caret);
+        focus?.RequestFocus(caret);
     }
 
     private static Dictionary<Guid, BlockPosition> Positions(IEnumerable<Block> blocks) =>

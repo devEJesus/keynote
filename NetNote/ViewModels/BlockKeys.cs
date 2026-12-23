@@ -17,7 +17,10 @@ public enum BlockKey
     Bold,       // Ctrl+B
     Italic,     // Ctrl+I
     InlineCode, // Ctrl+E
-    Strike      // Ctrl+Shift+X
+    Strike,     // Ctrl+Shift+X
+    Paste,      // Ctrl+V, Shift+Insert
+    SelectUp,   // Shift+Up: on the first line, starts selecting blocks
+    SelectDown  // Shift+Down: on the last line
 }
 
 /// <summary>Where the caret is in the block's text when a key is pressed.</summary>
@@ -49,4 +52,7 @@ public interface IBlockKeyHandler
     bool OnKey(BlockKey key, BlockCaret caret);
 
     void OnFocusLost();
+
+    /// <summary>The TextBox got the keyboard focus.</summary>
+    void OnFocused() { }
 }

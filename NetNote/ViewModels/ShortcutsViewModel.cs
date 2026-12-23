@@ -23,6 +23,16 @@ public partial class ShortcutsViewModel : ViewModelBase
             new("Tab  Shift+Tab", "Nest the block under the one above / move it out"),
             new("Drag ⠿", "Move the block anywhere"),
             new("Ctrl+Z  Ctrl+Y", "Undo / redo block changes"),
+            new("Ctrl+V", "Paste: Markdown becomes blocks, an image becomes an image block"),
+        ]),
+        new("Selecting blocks",
+        [
+            new("Esc", "Select the current block"),
+            new("Shift+↑  Shift+↓", "Select more blocks (from the first/last line)"),
+            new("Shift+click", "Select from the current block to the clicked one"),
+            new("Delete  Ctrl+C  Ctrl+X", "Delete / copy / cut the selected blocks (as Markdown)"),
+            new("Tab  Shift+Tab", "Nest / un-nest the selected blocks"),
+            new("Enter  Esc", "Edit the block / clear the selection"),
         ]),
         new("Formatting",
         [

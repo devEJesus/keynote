@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Threading;
 using NetNote.ViewModels;
 
@@ -30,8 +31,27 @@ public static class FocusRequest
     public static int? GetCaret(TextBox textBox) => textBox.GetValue(CaretProperty);
     public static void SetCaret(TextBox textBox, int? value) => textBox.SetValue(CaretProperty, value);
 
+    /// <summary>Set to true to give a (non-text) control the keyboard focus, e.g. the block list while blocks are selected.</summary>
+    public static readonly AttachedProperty<bool> NowProperty =
+        AvaloniaProperty.RegisterAttached<InputElement, bool>("Now", typeof(FocusRequest));
+
+    public static bool GetNow(InputElement element) => element.GetValue(NowProperty);
+    public static void SetNow(InputElement element, bool value) => element.SetValue(NowProperty, value);
+
     static FocusRequest()
     {
+        NowProperty.Changed.AddClassHandler<InputElement>((element, _) =>
+        {
+            if (!GetNow(element))
+                return;
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                element.Focus();
+                SetNow(element, false);
+            }, DispatcherPriority.Background);
+        });
+
         SelectionProperty.Changed.AddClassHandler<TextBox>((textBox, _) =>
         {
             if (GetSelection(textBox) is null)

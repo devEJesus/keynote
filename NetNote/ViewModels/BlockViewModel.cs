@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetNote.Core.Enums;
 using NetNote.Core.Formatting;
+using NetNote.Core.Import;
 using NetNote.Core.Models;
 using NetNote.Core.Services;
 
@@ -85,6 +86,9 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
     /// <summary>True when the block is inside a collapsed toggle; set by the editor.</summary>
     [ObservableProperty] public partial bool IsHidden { get; set; }
+
+    /// <summary>Part of a selection of blocks (Esc, Shift+arrows, Shift+click); the view highlights it.</summary>
+    [ObservableProperty] public partial bool IsSelected { get; set; }
 
     /// <summary>The current find-in-page match is in this block; the view highlights it.</summary>
     [ObservableProperty] public partial bool IsFindMatch { get; set; }
@@ -288,6 +292,30 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
             }
         }
 
+        switch (key)
+        {
+            // Code keeps the TextBox's own paste: its text goes in as is
+            case BlockKey.Paste when HasText && !IsCode:
+                PasteCommand.Execute(caret);
+                return true;
+
+            // Esc with no menu open: select this block (then arrows, Delete, Ctrl+C... work on blocks)
+            case BlockKey.Escape:
+                _editor.SelectBlock(this);
+                return true;
+
+            case BlockKey.SelectUp when caret.OnFirstLine && !caret.HasSelection:
+                _editor.StartSelection(this, -1);
+                return true;
+
+            case BlockKey.SelectDown when caret.OnLastLine && !caret.HasSelection:
+                _editor.StartSelection(this, +1);
+                return true;
+
+            case BlockKey.Paste or BlockKey.SelectUp or BlockKey.SelectDown:
+                return false; // the TextBox does it (paste in code, select text within the block)
+        }
+
         if (key is BlockKey.Bold or BlockKey.Italic or BlockKey.InlineCode or BlockKey.Strike)
         {
             if (HasText && !IsCode)
@@ -334,6 +362,42 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         // Only these schemes: a link in a note must never start a program or open a local file
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto")
             _ = _editor.Dialogs.OpenUrlAsync(uri);
+    }
+
+    public void OnFocused() => _editor.OnBlockFocused(this);
+
+    /// <summary>
+    /// Ctrl+V: an image becomes an image block below; Markdown with several blocks (or a heading, list...)
+    /// becomes blocks below; anything else is pasted as text at the caret.
+    /// </summary>
+    [RelayCommand]
+    private async Task PasteAsync(BlockCaret caret)
+    {
+        if (await _editor.Clipboard.GetImageFileAsync() is { } image)
+        {
+            await _editor.PasteImageAsync(this, image.Path, image.IsTemporary);
+            return;
+        }
+
+        if (await _editor.Clipboard.GetTextAsync() is not { Length: > 0 } text)
+            return;
+
+        var parsed = MarkdownReader.Read(text);
+        if (parsed.Count > 1 || parsed is [{ Type: not BlockType.Paragraph }])
+        {
+            await _editor.PasteBlocksAsync(this, parsed);
+            return;
+        }
+
+        // Plain text: replaces the selection, like a normal paste, as one undo step
+        _editor.EndTyping();
+        var before = Content;
+        var start = Math.Clamp(caret.SelectionStart, 0, before.Length);
+        var end = Math.Clamp(caret.SelectionEnd, start, before.Length);
+        var after = before[..start] + text + before[end..];
+        SetContent(after);
+        RequestFocus(start + text.Length);
+        _editor.RecordTextChange(this, before, after);
     }
 
     public void OnFocusLost()

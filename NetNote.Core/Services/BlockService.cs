@@ -1,5 +1,6 @@
 using NetNote.Core.Abstractions;
 using NetNote.Core.Enums;
+using NetNote.Core.Import;
 using NetNote.Core.Models;
 using SortKey = NetNote.Core.Ordering.SortKey;
 
@@ -155,6 +156,61 @@ public sealed class BlockService(
             throw new InvalidOperationException($"Block {id} is not a heading.");
 
         return await UpdatePropsAsync(block, block.Props with { Level = level }, ct);
+    }
+
+    /// <summary>
+    /// Saves blocks read from Markdown (paste, import). Top-level ones go after <paramref name="afterBlockId"/>
+    /// at its level, in order (or at the end of the page when it's null); deeper ones are nested in the block
+    /// before them. <paramref name="imageFile"/> turns an image's link into a local file to store, or null to
+    /// leave the image block empty. Returns the saved blocks in order.
+    /// </summary>
+    public async Task<IReadOnlyList<Block>> InsertParsedAsync(
+        Guid pageId, Guid? afterBlockId, IReadOnlyList<ParsedBlock> parsed,
+        Func<string, string?>? imageFile = null, CancellationToken ct = default)
+    {
+        var saved = new List<Block>(parsed.Count);
+        var lastAtDepth = new List<Block>(); // the last block saved at each depth: the parent for deeper ones
+        Block? previousTop = afterBlockId is { } afterId ? await GetExistingAsync(afterId, ct) : null;
+
+        foreach (var item in parsed)
+        {
+            var depth = Math.Min(item.Depth, lastAtDepth.Count); // a level can't be skipped
+            Block block;
+            if (depth == 0)
+            {
+                block = previousTop is null
+                    ? await CreateAsync(pageId, item.Type, item.Content, ct: ct)
+                    : await InsertAfterAsync(previousTop.Id, item.Type, item.Content, ct);
+                previousTop = block;
+            }
+            else
+            {
+                block = await CreateAsync(pageId, item.Type, item.Content, lastAtDepth[depth - 1].Id, ct);
+            }
+
+            // The type's props (heading level, checkbox, table cells...); NormalizeProps drops what doesn't apply
+            if (item.Type != BlockType.Image)
+                block = await UpdatePropsAsync(block, NormalizeProps(item.Type, item.Props), ct);
+            else if (item.Props.Source is { } link && imageFile?.Invoke(link) is { } file && File.Exists(file))
+                block = await SetImageAsync(block.Id, file, ct);
+
+            lastAtDepth.RemoveRange(depth, lastAtDepth.Count - depth);
+            lastAtDepth.Add(block);
+            saved.Add(block);
+        }
+
+        return saved;
+    }
+
+    /// <summary>Sets a code block's language (null = plain text) and returns the saved version.</summary>
+    public async Task<Block> SetCodeLanguageAsync(Guid id, string? language, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+        if (block.Type != BlockType.Code)
+            throw new InvalidOperationException($"Block {id} is not a code block.");
+
+        language = string.IsNullOrWhiteSpace(language) ? null : language.Trim().ToLowerInvariant();
+        return await UpdatePropsAsync(block, block.Props with { Language = language }, ct);
     }
 
     /// <summary>Sets a callout's emoji and returns the saved version.</summary>
@@ -429,6 +485,7 @@ public sealed class BlockService(
         BlockType.Image => new BlockProps { Source = props?.Source },
         BlockType.Table => new BlockProps { Rows = props?.Rows ?? NewTable(rows: 3, columns: 3) },
         BlockType.Callout => new BlockProps { Icon = props?.Icon ?? DefaultCalloutIcon },
+        BlockType.Code => new BlockProps { Language = props?.Language },
         BlockType.Toggle => new BlockProps { Collapsed = props?.Collapsed ?? false },
         _ => BlockProps.Empty
     };

@@ -21,6 +21,9 @@ public sealed record BlockProps
     /// <summary>Table: cell texts, row by row. The first row is the header. Every row has the same length.</summary>
     public string[][]? Rows { get; init; }
 
+    /// <summary>Code: the language, for highlighting ("csharp", "python"...); null = plain text.</summary>
+    public string? Language { get; init; }
+
     /// <summary>Callout: its emoji.</summary>
     public string? Icon { get; init; }
 
@@ -36,9 +39,10 @@ public sealed record BlockProps
         && Source == other.Source
         && Icon == other.Icon
         && Collapsed == other.Collapsed
+        && Language == other.Language
         && RowsEqual(Rows, other.Rows);
 
-    public override int GetHashCode() => HashCode.Combine(Checked, Level, Source, Icon, Collapsed, Rows?.Length);
+    public override int GetHashCode() => HashCode.Combine(Checked, Level, Source, Icon, Collapsed, Language, Rows?.Length);
 
     private static bool RowsEqual(string[][]? a, string[][]? b)
     {

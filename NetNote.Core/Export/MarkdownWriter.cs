@@ -30,6 +30,17 @@ public static class MarkdownWriter
         return text.ToString().TrimEnd() + "\n";
     }
 
+    /// <summary>Just the blocks, no title (copying blocks). Blocks whose parent isn't included count as top level.</summary>
+    public static string WriteBlocks(IReadOnlyList<Block> blocks, Func<string, string> imageLink)
+    {
+        var ids = blocks.Select(b => b.Id).ToHashSet();
+        var children = blocks.ToLookup(b => b.ParentBlockId is { } parentId && ids.Contains(parentId) ? b.ParentBlockId : null);
+
+        var text = new StringBuilder();
+        WriteBlocks(text, children, parentId: null, indent: "", imageLink);
+        return text.ToString().TrimEnd() + "\n";
+    }
+
     private static void WriteBlocks(
         StringBuilder text, ILookup<Guid?, Block> children, Guid? parentId, string indent, Func<string, string> imageLink)
     {
@@ -92,7 +103,7 @@ public static class MarkdownWriter
             case BlockType.Code:
                 // A fence longer than any run of backticks inside the code
                 var fence = new string('`', Math.Max(3, LongestRun(block.Content, '`') + 1));
-                AppendLine(text, indent, fence);
+                AppendLine(text, indent, fence + (block.Props.Language ?? ""));
                 foreach (var line in Lines(block.Content))
                     AppendLine(text, indent, line);
                 AppendLine(text, indent, fence);
