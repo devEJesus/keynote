@@ -1,5 +1,6 @@
 using System.Globalization;
 using NetNote.Core.Abstractions;
+using NetNote.Core.Formatting;
 using NetNote.Core.Models;
 using SortKey = NetNote.Core.Ordering.SortKey;
 
@@ -173,6 +174,16 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
 
     public Task<IReadOnlyList<Page>> GetFavoritesAsync(CancellationToken ct = default) =>
         pages.GetFavoritesAsync(ct);
+
+    // ---------- Links between pages ----------
+
+    /// <summary>Pages to offer when linking ("[[" in the editor): titles containing the text.</summary>
+    public Task<IReadOnlyList<Page>> SearchTitlesAsync(string text, int limit = 10, CancellationToken ct = default) =>
+        pages.SearchTitlesAsync(text.Trim(), limit, ct);
+
+    /// <summary>Backlinks: the pages that link to this one.</summary>
+    public Task<IReadOnlyList<Page>> GetBacklinksAsync(Guid pageId, CancellationToken ct = default) =>
+        pages.GetPagesMentioningAsync(PageLinks.UrlFor(pageId), pageId, ct);
 
     // ---------- Daily notes ----------
 

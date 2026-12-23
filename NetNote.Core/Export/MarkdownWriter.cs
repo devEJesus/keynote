@@ -1,5 +1,6 @@
 using System.Text;
 using NetNote.Core.Enums;
+using NetNote.Core.Formatting;
 using NetNote.Core.Models;
 
 namespace NetNote.Core.Export;
@@ -13,8 +14,13 @@ public static class MarkdownWriter
     /// <param name="title">The page title, written as the top heading.</param>
     /// <param name="blocks">The page's blocks in order (nested ones are grouped by their parent).</param>
     /// <param name="imageLink">Turns an image block's stored file name into the link to write.</param>
-    public static string Write(string title, IReadOnlyList<Block> blocks, Func<string, string> imageLink)
+    /// <param name="pageLink">The link for a linked page (see PageLinks); null keeps only the link text.</param>
+    public static string Write(
+        string title, IReadOnlyList<Block> blocks, Func<string, string> imageLink, Func<Guid, string?>? pageLink = null)
     {
+        if (pageLink is not null)
+            blocks = blocks.Select(b => b with { Content = PageLinks.Rewrite(b.Content, pageLink) }).ToList();
+
         var text = new StringBuilder();
         text.Append("# ").Append(OneLine(title)).Append("\n\n");
 

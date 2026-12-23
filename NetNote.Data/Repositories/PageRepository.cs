@@ -42,6 +42,39 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         return pages.AsList();
     }
 
+    public async Task<IReadOnlyList<Page>> SearchTitlesAsync(string text, int limit, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        // instr() instead of LIKE: no need to escape % and _ in what the user typed
+        var pages = await connection.QueryAsync<Page>(
+            $"""
+            SELECT {SelectColumns} FROM pages
+            WHERE deleted_at IS NULL AND instr(lower(title), lower(@Text)) > 0
+            ORDER BY title COLLATE NOCASE
+            LIMIT @Limit
+            """,
+            new { Text = text, Limit = limit, ct }).ConfigureAwait(false);
+
+        return pages.AsList();
+    }
+
+    public async Task<IReadOnlyList<Page>> GetPagesMentioningAsync(string url, Guid exceptPageId, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        var pages = await connection.QueryAsync<Page>(
+            $"""
+            SELECT {SelectColumns} FROM pages
+            WHERE deleted_at IS NULL AND id <> @ExceptId
+              AND id IN (SELECT page_id FROM blocks WHERE deleted_at IS NULL AND instr(content, @Url) > 0)
+            ORDER BY title COLLATE NOCASE
+            """,
+            new { Url = url, ExceptId = exceptPageId, ct }).ConfigureAwait(false);
+
+        return pages.AsList();
+    }
+
     public async Task<IReadOnlyList<Page>> GetFavoritesAsync(CancellationToken ct = default)
     {
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);

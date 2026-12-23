@@ -31,43 +31,61 @@ public sealed class ExportService(PageService pages, BlockService blocks, IClock
             ? [await GetPageAsync(id, ct)]
             : await pages.GetChildrenAsync(null, ct);
 
-        await ExportPagesAsync(start, root, root, ct);
+        // First decide every page's file, so links between exported pages can point at each other's files
+        var files = new List<(Page Page, string Path)>();
+        await PlanAsync(start, root, files, ct);
+        var pathById = files.ToDictionary(f => f.Page.Id, f => f.Path);
+
+        foreach (var (page, path) in files)
+            await ExportPageAsync(page, path, root, pathById, ct);
+
         return root;
     }
 
-    private async Task ExportPagesAsync(IReadOnlyList<Page> level, string folder, string root, CancellationToken ct)
+    private async Task PlanAsync(IReadOnlyList<Page> level, string folder, List<(Page, string)> files, CancellationToken ct)
     {
         var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // Windows names ignore case
 
         foreach (var page in level)
         {
             var name = UniqueName(FileName(page.Title), usedNames);
-            await ExportPageAsync(page, Path.Combine(folder, name + ".md"), root, ct);
+            files.Add((page, Path.Combine(folder, name + ".md")));
 
             var subpages = await pages.GetChildrenAsync(page.Id, ct);
             if (subpages.Count > 0)
             {
                 var subfolder = Path.Combine(folder, name);
                 Directory.CreateDirectory(subfolder);
-                await ExportPagesAsync(subpages, subfolder, root, ct);
+                await PlanAsync(subpages, subfolder, files, ct);
             }
         }
     }
 
-    private async Task ExportPageAsync(Page page, string path, string root, CancellationToken ct)
+    private async Task ExportPageAsync(
+        Page page, string path, string root, Dictionary<Guid, string> pathById, CancellationToken ct)
     {
         var pageBlocks = await blocks.GetByPageAsync(page.Id, ct);
+        var folder = Path.GetDirectoryName(path)!;
 
         // Links are relative to the .md file, so the export folder can be moved or zipped as a whole
-        var toRoot = Path.GetRelativePath(Path.GetDirectoryName(path)!, root).Replace('\\', '/');
-        var markdown = MarkdownWriter.Write(page.Title, pageBlocks, source => toRoot == "."
-            ? $"{FilesFolder}/{source}"
-            : $"{toRoot}/{FilesFolder}/{source}");
+        var toRoot = RelativeUrl(folder, root);
+        var markdown = MarkdownWriter.Write(
+            page.Title,
+            pageBlocks,
+            source => toRoot.Length == 0 ? $"{FilesFolder}/{source}" : $"{toRoot}/{FilesFolder}/{source}",
+            linkedId => pathById.TryGetValue(linkedId, out var target) ? RelativeUrl(folder, target) : null);
 
         await File.WriteAllTextAsync(path, markdown, ct);
 
         foreach (var source in pageBlocks.Select(b => b.Props.Source).OfType<string>())
             CopyFile(blocks.GetFilePath(source), Path.Combine(root, FilesFolder, source));
+    }
+
+    // A relative path as a URL: forward slashes, each part escaped (spaces would end a Markdown link)
+    private static string RelativeUrl(string fromFolder, string to)
+    {
+        var relative = Path.GetRelativePath(fromFolder, to);
+        return relative == "." ? "" : string.Join('/', relative.Split(Path.DirectorySeparatorChar).Select(Uri.EscapeDataString));
     }
 
     private static void CopyFile(string from, string to)

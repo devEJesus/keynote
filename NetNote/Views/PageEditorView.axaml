@@ -483,6 +483,29 @@
                                                     </ScrollViewer>
                                                 </Border>
                                             </Popup>
+                                            <!-- "[[" page picker: pages whose title matches what's typed after it -->
+                                            <Popup IsOpen="{Binding IsLinkMenuOpen}"
+                                                   PlacementTarget="{Binding #BlockText}"
+                                                   Placement="BottomEdgeAlignedLeft">
+                                                <Border Classes="slashMenu">
+                                                    <ScrollViewer MaxHeight="320">
+                                                        <ItemsControl ItemsSource="{Binding LinkItems}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate DataType="vm:LinkItemViewModel">
+                                                                    <Button Classes="slashItem"
+                                                                            Classes.highlighted="{Binding IsHighlighted}"
+                                                                            Command="{Binding ChooseCommand}">
+                                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                            <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+                                                                            <TextBlock Text="{Binding Title}" />
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </ScrollViewer>
+                                                </Border>
+                                            </Popup>
                                         </Panel>
                                     </Border>
                                 </Panel>
@@ -504,6 +527,25 @@
                     Background="Transparent"
                     BorderThickness="0"
                     Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+
+            <!-- Backlinks: pages that link here -->
+            <StackPanel IsVisible="{Binding HasBacklinks}" Margin="2,24,0,0" Spacing="2">
+                <TextBlock Text="Linked from" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <ItemsControl ItemsSource="{Binding Backlinks}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:BacklinkViewModel">
+                            <Button Classes="headerAction" Command="{Binding OpenCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+                                    <TextBlock Text="{Binding Title}"
+                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
 
             <!-- Keyboard help: the full list is in the shortcuts overlay -->
             <TextBlock Margin="2,24,0,0"

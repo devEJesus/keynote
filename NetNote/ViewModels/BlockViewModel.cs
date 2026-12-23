@@ -246,6 +246,28 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
     public bool OnKey(BlockKey key, BlockCaret caret)
     {
+        // While the "[[" page picker is open, the arrows, Enter and Esc drive it
+        if (IsLinkMenuOpen)
+        {
+            switch (key)
+            {
+                case BlockKey.Up:
+                    HighlightLink(_linkHighlight - 1);
+                    return true;
+                case BlockKey.Down:
+                    HighlightLink(_linkHighlight + 1);
+                    return true;
+                case BlockKey.Enter:
+                    if (LinkItems.Count > 0)
+                        ChooseLink(LinkItems[_linkHighlight].Page);
+                    return true;
+                case BlockKey.Escape:
+                    _linkDismissedAt = _linkStart;
+                    CloseLinkMenu();
+                    return true;
+            }
+        }
+
         // While the "/" menu is open, the arrows, Enter and Esc drive the menu
         if (IsSlashMenuOpen)
         {
@@ -297,13 +319,20 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         _editor.RecordTextChange(this, before, result.Text);
     }
 
-    /// <summary>Ctrl+click: opens the link at that place in the text, if it's a web or mail link.</summary>
+    /// <summary>Ctrl+click: opens the link at that place in the text: another page, or a web or mail link.</summary>
     public void OpenLinkAt(int index)
     {
+        if (InlineMarkdown.LinkAt(Content, index) is not { } url)
+            return;
+
+        if (PageLinks.TryParse(url, out var pageId))
+        {
+            _ = _editor.OpenPageAsync(pageId);
+            return;
+        }
+
         // Only these schemes: a link in a note must never start a program or open a local file
-        if (InlineMarkdown.LinkAt(Content, index) is { } url
-            && Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            && uri.Scheme is "http" or "https" or "mailto")
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto")
             _ = _editor.Dialogs.OpenUrlAsync(uri);
     }
 
@@ -311,6 +340,100 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     {
         if (IsSlashMenuOpen)
             DismissSlashMenu();
+        CloseLinkMenu();
+    }
+
+    // ---------- "[[" page picker ----------
+    // Typing "[[" opens a list of pages; the text typed after it (to the end of the line) filters it.
+    // Choosing one replaces "[[text" with a link to the page.
+
+    public ObservableCollection<LinkItemViewModel> LinkItems { get; } = [];
+    [ObservableProperty] public partial bool IsLinkMenuOpen { get; private set; }
+
+    private int _linkStart = -1;        // where the "[[" is
+    private int _linkDismissedAt = -1;  // Esc closed the picker for the "[[" at this position
+    private int _linkHighlight;
+    private CancellationTokenSource? _pendingLinkSearch;
+
+    private void UpdateLinkMenu()
+    {
+        var start = HasText && !IsCode ? OpenLinkStart(Content) : -1;
+        if (start < 0 || start == _linkDismissedAt)
+        {
+            if (start < 0)
+                _linkDismissedAt = -1;
+            CloseLinkMenu();
+            return;
+        }
+
+        _linkStart = start;
+        SearchLinksLater(LinkQuery());
+    }
+
+    // The last "[[" that isn't closed yet ("]]" after it) on its line
+    private static int OpenLinkStart(string text)
+    {
+        var start = text.LastIndexOf("[[", StringComparison.Ordinal);
+        if (start < 0)
+            return -1;
+
+        var rest = text.AsSpan(start + 2);
+        return rest.Contains("]]", StringComparison.Ordinal) || rest.Contains('\n') ? -1 : start;
+    }
+
+    private string LinkQuery() => Content[(_linkStart + 2)..];
+
+    // async void: nothing awaits it; errors reach the app's error handler
+    private async void SearchLinksLater(string query)
+    {
+        _pendingLinkSearch?.Cancel();
+        var cts = _pendingLinkSearch = new CancellationTokenSource();
+
+        var pages = await _editor.FindPagesAsync(query);
+        if (cts.IsCancellationRequested || _linkStart < 0)
+            return; // typed again meanwhile, or the picker was closed
+
+        LinkItems.Clear();
+        foreach (var page in pages.Where(p => p.Id != _editor.Page.Id))
+            LinkItems.Add(new LinkItemViewModel(page, this));
+
+        IsLinkMenuOpen = LinkItems.Count > 0;
+        HighlightLink(0);
+    }
+
+    private void HighlightLink(int index)
+    {
+        if (LinkItems.Count == 0)
+            return;
+
+        _linkHighlight = (index % LinkItems.Count + LinkItems.Count) % LinkItems.Count;
+        for (var i = 0; i < LinkItems.Count; i++)
+            LinkItems[i].IsHighlighted = i == _linkHighlight;
+    }
+
+    private void CloseLinkMenu()
+    {
+        _pendingLinkSearch?.Cancel();
+        _linkStart = -1;
+        IsLinkMenuOpen = false;
+        LinkItems.Clear();
+    }
+
+    internal void ChooseLink(Page page)
+    {
+        if (_linkStart < 0)
+            return;
+
+        _editor.EndTyping();
+        var before = Content;
+        var link = PageLinks.Markdown(page.Title, page.Id);
+        var start = _linkStart;
+        var after = before[..start] + link + before[(start + 2 + LinkQuery().Length)..];
+
+        CloseLinkMenu();
+        SetContent(after);
+        RequestFocus(start + link.Length);
+        _editor.RecordTextChange(this, before, after);
     }
 
     // ---------- "/" menu ----------
@@ -563,6 +686,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
             return;
 
         UpdateSlashMenu();
+        UpdateLinkMenu();
         _editor.OnTyped(this, oldValue);
 
         // Shortcuts only turn plain text into something else (a "- " inside a quote stays text)
@@ -656,4 +780,18 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         var after = CaptureState();
         _editor.RecordStateChange(this, after with { IsChecked = !isChecked }, after);
     }
+}
+
+/// <summary>One page in the "[[" picker.</summary>
+public partial class LinkItemViewModel(Page page, BlockViewModel owner) : ViewModelBase
+{
+    public Page Page { get; } = page;
+    public string Title => Page.Title;
+    public string? Icon => Page.Icon;
+    public bool HasIcon => Page.Icon is not null;
+
+    [ObservableProperty] public partial bool IsHighlighted { get; set; }
+
+    [RelayCommand]
+    private void Choose() => owner.ChooseLink(Page);
 }

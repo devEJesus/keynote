@@ -11,6 +11,12 @@ public interface IPageRepository
     /// Pass null to get the top-level pages.</summary>
     Task<IReadOnlyList<Page>> GetChildrenAsync(Guid? parentId, CancellationToken ct = default);
 
+    /// <summary>Non-deleted pages whose title contains <paramref name="text"/> (any case), by title.</summary>
+    Task<IReadOnlyList<Page>> SearchTitlesAsync(string text, int limit, CancellationToken ct = default);
+
+    /// <summary>Non-deleted pages (other than the page itself) with a block whose text contains <paramref name="url"/>.</summary>
+    Task<IReadOnlyList<Page>> GetPagesMentioningAsync(string url, Guid exceptPageId, CancellationToken ct = default);
+
     /// <summary>Non-deleted favorite pages, by title.</summary>
     Task<IReadOnlyList<Page>> GetFavoritesAsync(CancellationToken ct = default);
 

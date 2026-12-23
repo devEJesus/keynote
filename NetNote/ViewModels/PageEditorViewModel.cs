@@ -57,10 +57,14 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     /// <summary>Keys in the title box: Enter / Down go to the first block.</summary>
     public IBlockKeyHandler TitleKeys { get; }
 
-    public PageEditorViewModel(BlockService blocks, PageService pages, IDialogService dialogs, PageNodeViewModel page)
+    private readonly Func<Guid, Task> _openPage;
+
+    public PageEditorViewModel(
+        BlockService blocks, PageService pages, IDialogService dialogs, PageNodeViewModel page, Func<Guid, Task> openPage)
     {
         _blocks = blocks;
         _pages = pages;
+        _openPage = openPage;
         Dialogs = dialogs;
         Page = page;
         Title = page.Title;
@@ -235,7 +239,27 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         Blocks.Clear();
         foreach (var (block, depth) in BlockTree.Flatten(pageBlocks))
             Blocks.Add(new BlockViewModel(_blocks, this, block) { Depth = depth });
+
+        var backlinks = await Task.Run(() => _pages.GetBacklinksAsync(Page.Id));
+        Backlinks.Clear();
+        foreach (var linking in backlinks)
+            Backlinks.Add(new BacklinkViewModel(linking, this));
+        HasBacklinks = Backlinks.Count > 0;
     }
+
+    // ---------- Links between pages ----------
+
+    /// <summary>The pages that link to this one ("Linked from" at the bottom of the page).</summary>
+    public ObservableCollection<BacklinkViewModel> Backlinks { get; } = [];
+
+    [ObservableProperty] public partial bool HasBacklinks { get; private set; }
+
+    /// <summary>Shows another page (a link was clicked).</summary>
+    internal Task OpenPageAsync(Guid pageId) => _openPage(pageId);
+
+    /// <summary>Pages for the "[[" picker.</summary>
+    internal Task<IReadOnlyList<Core.Models.Page>> FindPagesAsync(string text) =>
+        Task.Run(() => _pages.SearchTitlesAsync(text));
 
     /// <summary>
     /// Brings the list in line with the saved tree after blocks changed parent or order:
@@ -838,4 +862,15 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         EndTyping();
         return _history.RedoAsync();
     });
+}
+
+/// <summary>A page in the "Linked from" list.</summary>
+public partial class BacklinkViewModel(Core.Models.Page page, PageEditorViewModel editor) : ViewModelBase
+{
+    public string Title => page.Title;
+    public string? Icon => page.Icon;
+    public bool HasIcon => page.Icon is not null;
+
+    [RelayCommand]
+    private Task OpenAsync() => editor.OpenPageAsync(page.Id);
 }

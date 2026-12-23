@@ -31,6 +31,7 @@ public partial class ShortcutsViewModel : ViewModelBase
             new("Ctrl+E", "`Code`"),
             new("Ctrl+Shift+X", "~~Strikethrough~~"),
             new("[text](https://...)", "Link; Ctrl+click opens it"),
+            new("[[", "Link to another page (type to filter, Enter to insert)"),
         ]),
         new("Markdown, at the start of a block",
         [

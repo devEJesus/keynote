@@ -81,7 +81,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         Editor = Sidebar.SelectedPage is { IsPlaceholder: false } page
-            ? new PageEditorViewModel(_blocks, _pages, _dialogs, page)
+            ? new PageEditorViewModel(_blocks, _pages, _dialogs, page, OpenPageAsync)
             : null;
 
         Editor?.LoadCommand.Execute(null);
@@ -153,6 +153,9 @@ public partial class MainViewModel : ViewModelBase
         GoBackCommand.NotifyCanExecuteChanged();
         GoForwardCommand.NotifyCanExecuteChanged();
     }
+
+    // A link to another page was clicked
+    private Task OpenPageAsync(Guid pageId) => Sidebar.RevealAsync(pageId);
 
     private async Task OpenSearchResultAsync(SearchResult result)
     {
