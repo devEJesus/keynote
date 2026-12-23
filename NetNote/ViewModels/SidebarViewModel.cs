@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetNote.Core.Models;
 using NetNote.Core.Services;
 using NetNote.Dialogs;
 
@@ -15,11 +16,13 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
     private readonly PageService _pages;
     private readonly IDialogService _dialogs;
     private readonly ExportService _export;
+    private readonly TemplateService _templates;
 
-    public SidebarViewModel(PageService pages, ExportService export, IDialogService dialogs)
+    public SidebarViewModel(PageService pages, ExportService export, TemplateService templates, IDialogService dialogs)
     {
         _pages = pages;
         _export = export;
+        _templates = templates;
         _dialogs = dialogs;
         Trash = new TrashViewModel(pages, this);
     }
@@ -44,6 +47,7 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CreateSubpageCommand), nameof(RenamePageCommand), nameof(DeletePageCommand))]
     [NotifyCanExecuteChangedFor(nameof(MovePageUpCommand), nameof(MovePageDownCommand), nameof(ExportPageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DuplicatePageCommand), nameof(SaveAsTemplateCommand))]
     public partial PageNodeViewModel? SelectedPage { get; set; }
 
     private bool HasPageSelected => SelectedPage is { IsPlaceholder: false };
@@ -58,6 +62,54 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
             RootPages.Add(node);
 
         await LoadFavoritesAsync();
+        await LoadTemplatesAsync();
+    }
+
+    // ---------- Templates, duplicates ----------
+
+    /// <summary>The templates, for the "New page from template" list.</summary>
+    public ObservableCollection<TemplateItemViewModel> Templates { get; } = [];
+
+    [ObservableProperty] public partial bool HasTemplates { get; private set; }
+
+    [RelayCommand]
+    private async Task LoadTemplatesAsync()
+    {
+        var templates = await Task.Run(() => _templates.GetTemplatesAsync());
+        Templates.Clear();
+        foreach (var template in templates)
+            Templates.Add(new TemplateItemViewModel(template, this));
+        HasTemplates = Templates.Count > 0;
+    }
+
+    /// <summary>A new top-level page from a template, then opened with its title ready to edit.</summary>
+    internal async Task CreateFromTemplateAsync(Page template)
+    {
+        var page = await Task.Run(() => _templates.CreateFromTemplateAsync(template.Id, parentId: null));
+        await ShowNewPageAsync(page);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasPageSelected))]
+    private async Task DuplicatePageAsync()
+    {
+        var page = await Task.Run(() => _templates.DuplicateAsync(SelectedPage!.Id));
+        await ShowNewPageAsync(page);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasPageSelected))]
+    private async Task SaveAsTemplateAsync()
+    {
+        var template = await Task.Run(() => _templates.SaveAsTemplateAsync(SelectedPage!.Id));
+        await LoadTemplatesAsync();
+        await ShowNewPageAsync(template); // open it: the copy is what gets edited as the template
+    }
+
+    // A page made by copying: reload the tree (its parent may not have been loaded), show it, focus its title
+    private async Task ShowNewPageAsync(Page page)
+    {
+        await ShowRestoredPageAsync(page.Id);
+        if (SelectedPage is { } node && node.Id == page.Id)
+            PageCreated?.Invoke(node);
     }
 
     // ---------- Favorites, daily note ----------
@@ -279,4 +331,15 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
         await LoadCommand.ExecuteAsync(null);
         await RevealAsync(pageId);
     }
+}
+
+/// <summary>A template in the "New page from template" list.</summary>
+public partial class TemplateItemViewModel(Page template, SidebarViewModel sidebar) : ViewModelBase
+{
+    public string Title => template.Title;
+    public string? Icon => template.Icon;
+    public bool HasIcon => template.Icon is not null;
+
+    [RelayCommand]
+    private Task ChooseAsync() => sidebar.CreateFromTemplateAsync(template);
 }

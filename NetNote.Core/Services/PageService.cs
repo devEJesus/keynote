@@ -185,6 +185,13 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
     public Task<IReadOnlyList<Page>> GetBacklinksAsync(Guid pageId, CancellationToken ct = default) =>
         pages.GetPagesMentioningAsync(PageLinks.UrlFor(pageId), pageId, ct);
 
+    /// <summary>A non-deleted page; throws if it doesn't exist.</summary>
+    public Task<Page> GetByIdAsync(Guid id, CancellationToken ct = default) => GetExistingAsync(id, ct);
+
+    /// <summary>The first non-deleted top-level page with exactly this title, if any.</summary>
+    public Task<Page?> FindTopLevelAsync(string title, CancellationToken ct = default) =>
+        pages.FindChildByTitleAsync(null, title, ct);
+
     // ---------- Daily notes ----------
 
     public const string JournalTitle = "Journal";

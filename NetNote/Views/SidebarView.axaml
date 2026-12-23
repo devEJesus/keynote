@@ -75,6 +75,39 @@
 
         <!-- Header: title + new page button -->
         <DockPanel DockPanel.Dock="Top" Margin="16,12,8,8">
+            <!-- New page from a template -->
+            <Button DockPanel.Dock="Right"
+                    Content="&#x25BE;"
+                    Command="{Binding LoadTemplatesCommand}"
+                    ToolTip.Tip="New page from template"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Padding="6,2">
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight">
+                        <StackPanel x:DataType="vm:SidebarViewModel" Width="240" Spacing="2">
+                            <TextBlock Text="New page from template" FontWeight="SemiBold" Margin="4,0,0,4" />
+                            <TextBlock IsVisible="{Binding !HasTemplates}" TextWrapping="Wrap" Margin="4,0" FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Text="No templates yet. Right-click a page and choose &quot;Save as template&quot;." />
+                            <ItemsControl ItemsSource="{Binding Templates}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:TemplateItemViewModel">
+                                        <Button Command="{Binding ChooseCommand}"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Background="Transparent" BorderThickness="0">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+                                                <TextBlock Text="{Binding Title}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
             <Button DockPanel.Dock="Right"
                     Content="+"
                     Command="{Binding CreatePageCommand}"
@@ -118,6 +151,8 @@
                               IsChecked="{Binding SelectedPage.IsFavorite, Mode=OneWay, FallbackValue=False}"
                               Command="{Binding SelectedPage.ToggleFavoriteCommand, FallbackValue={x:Null}}" />
                     <Separator />
+                    <MenuItem Header="Duplicate" Command="{Binding DuplicatePageCommand}" />
+                    <MenuItem Header="Save as template" Command="{Binding SaveAsTemplateCommand}" />
                     <MenuItem Header="Export to Markdown..." Command="{Binding ExportPageCommand}" />
                 </ContextMenu>
             </TreeView.ContextMenu>

@@ -202,6 +202,42 @@ public sealed class BlockService(
         return saved;
     }
 
+    /// <summary>
+    /// Copies every block of a page into another page (templates, duplicates): new ids, same order and nesting,
+    /// same props. Images point at the same stored files (files are never changed, only added).
+    /// </summary>
+    public async Task CopyBlocksAsync(Guid fromPageId, Guid toPageId, CancellationToken ct = default)
+    {
+        var source = await blocks.GetByPageAsync(fromPageId, ct);
+        var ids = source.Select(b => b.Id).ToHashSet();
+        var children = source.ToLookup(b => b.ParentBlockId is { } p && ids.Contains(p) ? b.ParentBlockId : null);
+        var newIds = new Dictionary<Guid, Guid>();
+        var now = clock.UtcNow;
+
+        // Parents before their children, so a copy's parent always exists when it's inserted
+        async Task CopyLevelAsync(Guid? parentId)
+        {
+            foreach (var block in children[parentId])
+            {
+                var copy = block with
+                {
+                    Id = Guid.CreateVersion7(),
+                    PageId = toPageId,
+                    ParentBlockId = parentId is { } p ? newIds[p] : null,
+                    DeviceId = device.Id,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    DeletedAt = null
+                };
+                newIds[block.Id] = copy.Id;
+                await blocks.InsertAsync(copy, ct);
+                await CopyLevelAsync(block.Id);
+            }
+        }
+
+        await CopyLevelAsync(null);
+    }
+
     /// <summary>Sets a code block's language (null = plain text) and returns the saved version.</summary>
     public async Task<Block> SetCodeLanguageAsync(Guid id, string? language, CancellationToken ct = default)
     {

@@ -42,6 +42,7 @@ public partial class App : Application
         services.AddSingleton<SearchService>();
         services.AddSingleton<ExportService>();
         services.AddSingleton<BackupService>();
+        services.AddSingleton<TemplateService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();

@@ -23,6 +23,7 @@ public sealed class TestDatabase : IAsyncDisposable
     public SearchService Search => Services.GetRequiredService<SearchService>();
     public ExportService Export => Services.GetRequiredService<ExportService>();
     public BackupService Backup => Services.GetRequiredService<BackupService>();
+    public TemplateService Templates => Services.GetRequiredService<TemplateService>();
     public IPageRepository PageRepository => Services.GetRequiredService<IPageRepository>();
 
     private TestDatabase()
@@ -41,6 +42,7 @@ public sealed class TestDatabase : IAsyncDisposable
         services.AddSingleton<SearchService>();
         services.AddSingleton<ExportService>();
         services.AddSingleton<BackupService>();
+        services.AddSingleton<TemplateService>();
         Services = services.BuildServiceProvider();
     }
 
