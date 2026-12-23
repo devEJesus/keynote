@@ -130,6 +130,7 @@
                             </MenuItem>
                             <Separator />
                             <MenuItem Header="Export all pages to Markdown..." Command="{Binding Settings.ExportAllCommand}" />
+                            <MenuItem Header="Import Markdown folder..." Command="{Binding Sidebar.ImportCommand}" />
                             <Separator />
                             <MenuItem Header="Back up now" Command="{Binding Settings.BackUpNowCommand}" />
                             <MenuItem Header="Open backups folder" Command="{Binding Settings.OpenBackupsFolderCommand}" />

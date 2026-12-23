@@ -17,9 +17,12 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
     private readonly IDialogService _dialogs;
     private readonly ExportService _export;
     private readonly TemplateService _templates;
+    private readonly ImportService _import;
 
-    public SidebarViewModel(PageService pages, ExportService export, TemplateService templates, IDialogService dialogs)
+    public SidebarViewModel(
+        PageService pages, ExportService export, TemplateService templates, ImportService import, IDialogService dialogs)
     {
+        _import = import;
         _pages = pages;
         _export = export;
         _templates = templates;
@@ -63,6 +66,22 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
 
         await LoadFavoritesAsync();
         await LoadTemplatesAsync();
+    }
+
+    // ---------- Import ----------
+
+    /// <summary>Imports a folder of Markdown files as a new top-level page with subpages, then shows it.</summary>
+    [RelayCommand]
+    private async Task ImportAsync()
+    {
+        var folder = await _dialogs.PickFolderAsync("Import Markdown: choose a folder");
+        if (folder is null)
+            return;
+
+        var root = await Task.Run(() => _import.ImportFolderAsync(folder));
+        await ShowRestoredPageAsync(root.Id);
+        if (SelectedPage is { } node && node.Id == root.Id)
+            node.IsExpanded = true;
     }
 
     // ---------- Templates, duplicates ----------

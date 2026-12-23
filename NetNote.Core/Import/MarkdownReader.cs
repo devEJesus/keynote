@@ -59,7 +59,7 @@ public static partial class MarkdownReader
 
             if (Heading().Match(trimmed) is { Success: true } heading)
             {
-                var level = Math.Min(heading.Groups[1].Length, 3);
+                var level = heading.Groups[1].Length; // kept as written (the service clamps it to 1-3 when saving)
                 blocks.Add(new ParsedBlock(BlockType.Heading, heading.Groups[2].Value.Trim(), new BlockProps { Level = level }, depth));
                 i++;
                 continue;

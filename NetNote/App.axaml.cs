@@ -43,6 +43,7 @@ public partial class App : Application
         services.AddSingleton<ExportService>();
         services.AddSingleton<BackupService>();
         services.AddSingleton<TemplateService>();
+        services.AddSingleton<ImportService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
