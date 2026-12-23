@@ -39,6 +39,7 @@ public partial class FindViewModel(PageEditorViewModel editor) : ViewModelBase, 
         if (!IsOpen)
             return;
 
+        UpdateNowIfPending();
         IsOpen = false;
         if (CurrentMatch is { } match)
         {
@@ -106,8 +107,20 @@ public partial class FindViewModel(PageEditorViewModel editor) : ViewModelBase, 
         return matches;
     }
 
+    // Enter or Esc right after typing: the search waiting for the typing pause runs now, so the key acts on
+    // the matches of what was typed (and the late search can't reset the position afterwards)
+    private void UpdateNowIfPending()
+    {
+        if (_pendingUpdate is not { IsCancellationRequested: false } pending)
+            return;
+
+        pending.Cancel();
+        Update();
+    }
+
     private Task GoAsync(int step)
     {
+        UpdateNowIfPending();
         if (_matches.Count == 0)
             return Task.CompletedTask;
 
