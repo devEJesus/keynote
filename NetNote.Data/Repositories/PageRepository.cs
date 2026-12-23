@@ -14,7 +14,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
     private const string SelectColumns = """
         id AS Id, parent_id AS ParentId, title AS Title, sort_key AS SortKey,
         device_id AS DeviceId, created_at AS CreatedAt, updated_at AS UpdatedAt,
-        deleted_at AS DeletedAt
+        deleted_at AS DeletedAt, icon AS Icon, is_favorite AS IsFavorite
         """;
 
     // ---------- Reads ----------
@@ -40,6 +40,31 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             new { ParentId = parentId, ct }).ConfigureAwait(false);
 
         return pages.AsList();
+    }
+
+    public async Task<IReadOnlyList<Page>> GetFavoritesAsync(CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        // No parameters object: see GetDeletedAsync
+        var pages = await connection.QueryAsync<Page>(
+            $"SELECT {SelectColumns} FROM pages WHERE is_favorite = 1 AND deleted_at IS NULL ORDER BY title COLLATE NOCASE")
+            .ConfigureAwait(false);
+
+        return pages.AsList();
+    }
+
+    public async Task<Page?> FindChildByTitleAsync(Guid? parentId, string title, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        return await connection.QueryFirstOrDefaultAsync<Page>(
+            $"""
+            SELECT {SelectColumns} FROM pages
+            WHERE parent_id IS @ParentId AND title = @Title AND deleted_at IS NULL
+            ORDER BY sort_key
+            """,
+            new { ParentId = parentId, Title = title, ct }).ConfigureAwait(false);
     }
 
     public async Task<string?> GetLastSortKeyAsync(Guid? parentId, CancellationToken ct = default)
@@ -128,10 +153,14 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
 
         await connection.ExecuteAsync(
             """
-            INSERT INTO pages (id, parent_id, title, sort_key, created_at, updated_at, deleted_at, device_id)
-            VALUES (@Id, @ParentId, @Title, @SortKey, @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId)
+            INSERT INTO pages (id, parent_id, title, sort_key, created_at, updated_at, deleted_at, device_id, icon, is_favorite)
+            VALUES (@Id, @ParentId, @Title, @SortKey, @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId, @Icon, @IsFavorite)
             """,
-            new { page.Id, page.ParentId, page.Title, page.SortKey, page.CreatedAt, page.UpdatedAt, page.DeletedAt, page.DeviceId, ct },
+            new
+            {
+                page.Id, page.ParentId, page.Title, page.SortKey, page.CreatedAt, page.UpdatedAt, page.DeletedAt, page.DeviceId,
+                page.Icon, page.IsFavorite, ct
+            },
             transaction).ConfigureAwait(false);
 
         // A new page: log every field so another device can rebuild it
@@ -141,7 +170,9 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             ("title", page.Title),
             ("sort_key", page.SortKey),
             ("created_at", page.CreatedAt),
-            ("deleted_at", page.DeletedAt)
+            ("deleted_at", page.DeletedAt),
+            ("icon", page.Icon),
+            ("is_favorite", page.IsFavorite ? 1 : 0)
         };
         await ChangeLog.WriteAsync(connection, transaction, Entity, page.Id, changes, page.UpdatedAt, page.DeviceId, ct).ConfigureAwait(false);
 
@@ -165,10 +196,15 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             """
             UPDATE pages
             SET parent_id = @ParentId, title = @Title, sort_key = @SortKey,
-                updated_at = @UpdatedAt, deleted_at = @DeletedAt, device_id = @DeviceId
+                updated_at = @UpdatedAt, deleted_at = @DeletedAt, device_id = @DeviceId,
+                icon = @Icon, is_favorite = @IsFavorite
             WHERE id = @Id
             """,
-            new { page.Id, page.ParentId, page.Title, page.SortKey, page.CreatedAt, page.UpdatedAt, page.DeletedAt, page.DeviceId, ct },
+            new
+            {
+                page.Id, page.ParentId, page.Title, page.SortKey, page.CreatedAt, page.UpdatedAt, page.DeletedAt, page.DeviceId,
+                page.Icon, page.IsFavorite, ct
+            },
             transaction).ConfigureAwait(false);
 
         await ChangeLog.WriteAsync(connection, transaction, Entity, page.Id, changes, page.UpdatedAt, page.DeviceId, ct).ConfigureAwait(false);
@@ -193,6 +229,8 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         if (before.Title != after.Title)         yield return ("title", after.Title);
         if (before.SortKey != after.SortKey)     yield return ("sort_key", after.SortKey);
         if (before.DeletedAt != after.DeletedAt) yield return ("deleted_at", after.DeletedAt);
+        if (before.Icon != after.Icon)           yield return ("icon", after.Icon);
+        if (before.IsFavorite != after.IsFavorite) yield return ("is_favorite", after.IsFavorite ? 1 : 0);
         // updated_at and device_id describe the change itself; they go in the log's ts/device_id
     }
 }

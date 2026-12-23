@@ -11,6 +11,12 @@ public interface IPageRepository
     /// Pass null to get the top-level pages.</summary>
     Task<IReadOnlyList<Page>> GetChildrenAsync(Guid? parentId, CancellationToken ct = default);
 
+    /// <summary>Non-deleted favorite pages, by title.</summary>
+    Task<IReadOnlyList<Page>> GetFavoritesAsync(CancellationToken ct = default);
+
+    /// <summary>The first non-deleted child of a parent (null = top level) with exactly this title, if any.</summary>
+    Task<Page?> FindChildByTitleAsync(Guid? parentId, string title, CancellationToken ct = default);
+
     /// <summary>The highest sort key under a parent (including deleted pages), or null if there are none.</summary>
     Task<string?> GetLastSortKeyAsync(Guid? parentId, CancellationToken ct = default);
 

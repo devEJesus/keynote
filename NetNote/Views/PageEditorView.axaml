@@ -10,6 +10,15 @@
              x:DataType="vm:PageEditorViewModel">
 
     <UserControl.Styles>
+        <!-- Small flat buttons above the title -->
+        <Style Selector="Button.headerAction">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+
         <!-- The page title: a big borderless TextBox -->
         <Style Selector="TextBox.title">
             <Setter Property="Background" Value="Transparent" />
@@ -212,6 +221,47 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <!-- Content column: comfortable reading width, left-aligned like Notion -->
         <StackPanel Margin="48,40,48,120" MaxWidth="760" HorizontalAlignment="Left" Spacing="2">
+
+            <!-- Above the title: the page icon (click to change) and the favorite star -->
+            <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,4">
+                <Button Classes="headerAction" ToolTip.Tip="Change icon">
+                    <Panel>
+                        <TextBlock Text="{Binding Page.Icon}" IsVisible="{Binding Page.HasIcon}" FontSize="36" />
+                        <TextBlock Text="&#x263A;  Add icon" IsVisible="{Binding !Page.HasIcon}" />
+                    </Panel>
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <StackPanel Width="320" Spacing="6">
+                                <ItemsControl ItemsSource="{Binding Page.IconChoices}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="vm:IconChoiceViewModel">
+                                            <Button Content="{Binding Icon}" Command="{Binding ChooseCommand}"
+                                                    FontSize="20" Padding="4" Background="Transparent" BorderThickness="0" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Remove icon" IsVisible="{Binding Page.HasIcon}"
+                                        Command="{Binding Page.SetIconCommand}" CommandParameter="{x:Null}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Classes="headerAction"
+                        VerticalAlignment="Bottom"
+                        Command="{Binding Page.ToggleFavoriteCommand}"
+                        ToolTip.Tip="Favorite">
+                    <Panel>
+                        <TextBlock Text="&#x2605;  Favorite" IsVisible="{Binding Page.IsFavorite}"
+                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="&#x2606;  Add to favorites" IsVisible="{Binding !Page.IsFavorite}" />
+                    </Panel>
+                </Button>
+            </StackPanel>
 
             <!-- Page title: editable; Enter or Down continues in the first block -->
             <TextBox Classes="title"

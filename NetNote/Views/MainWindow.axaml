@@ -18,6 +18,7 @@
 
     <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+K" Command="{Binding Search.OpenCommand}" />
+        <KeyBinding Gesture="Ctrl+D" Command="{Binding Sidebar.OpenTodayCommand}" />
         <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}" />
         <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}" />
         <KeyBinding Gesture="Ctrl+OemQuestion" Command="{Binding Shortcuts.ToggleCommand}" />
@@ -134,6 +135,21 @@
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
+                <Button DockPanel.Dock="Top"
+                        Command="{Binding Sidebar.OpenTodayCommand}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Margin="8,0,8,0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="Ctrl+D" FontSize="11" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <TextBlock Text="&#x1F4C5;  Today" />
+                    </DockPanel>
+                </Button>
+
                 <views:SidebarView DataContext="{Binding Sidebar}" />
             </DockPanel>
         </Border>

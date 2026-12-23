@@ -49,6 +49,30 @@
             </Button.Flyout>
         </Button>
 
+        <!-- Favorites: pages pinned with the star -->
+        <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasFavorites}" Margin="4,8,4,0">
+            <TextBlock Text="Favorites" Margin="12,0,0,4" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <ItemsControl ItemsSource="{Binding Favorites}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:PageNodeViewModel">
+                        <Button Command="{Binding $parent[ItemsControl].((vm:SidebarViewModel)DataContext).OpenFavoriteCommand}"
+                                CommandParameter="{Binding}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="12,4">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
         <!-- Header: title + new page button -->
         <DockPanel DockPanel.Dock="Top" Margin="16,12,8,8">
             <Button DockPanel.Dock="Right"
@@ -90,6 +114,9 @@
                     <Separator />
                     <MenuItem Header="Move up" InputGesture="Alt+Up" Command="{Binding MovePageUpCommand}" />
                     <MenuItem Header="Move down" InputGesture="Alt+Down" Command="{Binding MovePageDownCommand}" />
+                    <MenuItem Header="Favorite" ToggleType="CheckBox"
+                              IsChecked="{Binding SelectedPage.IsFavorite, Mode=OneWay, FallbackValue=False}"
+                              Command="{Binding SelectedPage.ToggleFavoriteCommand, FallbackValue={x:Null}}" />
                     <Separator />
                     <MenuItem Header="Export to Markdown..." Command="{Binding ExportPageCommand}" />
                 </ContextMenu>
@@ -108,11 +135,13 @@
                 <TreeDataTemplate DataType="vm:PageNodeViewModel"
                                   ItemsSource="{Binding Children}">
                     <Panel>
-                        <!-- Normal mode -->
-                        <TextBlock Text="{Binding Title}"
-                                   IsVisible="{Binding !IsEditing}"
-                                   VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" />
+                        <!-- Normal mode: icon (if any) and title -->
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsEditing}">
+                            <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Title}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
 
                         <!-- Rename mode: Enter saves, Esc cancels, clicking elsewhere saves -->
                         <TextBox Text="{Binding EditTitle, Mode=TwoWay}"

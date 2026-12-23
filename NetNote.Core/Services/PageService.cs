@@ -152,6 +152,61 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
         return restored;
     }
 
+    // ---------- Icon, favorites ----------
+
+    /// <summary>Sets the page's icon (one emoji, or null to remove it) and returns the saved page.</summary>
+    public async Task<Page> SetIconAsync(Guid id, string? icon, CancellationToken ct = default)
+    {
+        icon = string.IsNullOrWhiteSpace(icon) ? null : icon.Trim();
+        if (icon is { Length: > MaxIconLength })
+            throw new ArgumentException("An icon is a single emoji.", nameof(icon));
+
+        var page = await GetExistingAsync(id, ct);
+        return await SaveAsync(page, page with { Icon = icon }, ct);
+    }
+
+    public async Task<Page> SetFavoriteAsync(Guid id, bool isFavorite, CancellationToken ct = default)
+    {
+        var page = await GetExistingAsync(id, ct);
+        return await SaveAsync(page, page with { IsFavorite = isFavorite }, ct);
+    }
+
+    public Task<IReadOnlyList<Page>> GetFavoritesAsync(CancellationToken ct = default) =>
+        pages.GetFavoritesAsync(ct);
+
+    // ---------- Daily notes ----------
+
+    public const string JournalTitle = "Journal";
+
+    /// <summary>
+    /// The page for a day ("2026-12-23") inside the top-level "Journal" page; both are created when missing.
+    /// Pages are found by title, so renaming the Journal page starts a new one.
+    /// </summary>
+    public async Task<Page> GetOrCreateDailyNoteAsync(DateOnly date, CancellationToken ct = default)
+    {
+        var journal = await pages.FindChildByTitleAsync(null, JournalTitle, ct)
+                      ?? (await CreateAsync(JournalTitle, null))!;
+        if (journal.Icon is null)
+            journal = await SetIconAsync(journal.Id, "\U0001F4D3", ct); // notebook
+
+        var title = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return await pages.FindChildByTitleAsync(journal.Id, title, ct)
+               ?? (await CreateAsync(title, journal.Id))!;
+    }
+
+    // An emoji can take several UTF-16 chars (skin tones, flags, joined emoji)
+    private const int MaxIconLength = 16;
+
+    private async Task<Page> SaveAsync(Page before, Page after, CancellationToken ct)
+    {
+        if (before == after)
+            return before;
+
+        var updated = after with { UpdatedAt = clock.UtcNow, DeviceId = device.Id };
+        await pages.UpdateAsync(updated, ct);
+        return updated;
+    }
+
     private async Task<Page> GetExistingAsync(Guid id, CancellationToken ct)
     {
         var page = await pages.GetByIdAsync(id, ct);

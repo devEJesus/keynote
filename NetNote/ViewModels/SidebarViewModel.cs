@@ -28,6 +28,14 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
 
     public TrashViewModel Trash { get; }
 
+    /// <summary>Favorite pages, shown above the tree. Separate nodes from the tree's (no children).</summary>
+    public ObservableCollection<PageNodeViewModel> Favorites { get; } = [];
+
+    [ObservableProperty] public partial bool HasFavorites { get; private set; }
+
+    // The selected page is the one the editor can change (icon, title, favorite): watch it to refresh Favorites
+    private PageNodeViewModel? _watchedPage;
+
     /// <summary>Raised after a new page is created and selected (the editor then puts the cursor in its title).</summary>
     public event Action<PageNodeViewModel>? PageCreated;
 
@@ -48,6 +56,53 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
         RootPages.Clear();
         foreach (var node in nodes)
             RootPages.Add(node);
+
+        await LoadFavoritesAsync();
+    }
+
+    // ---------- Favorites, daily note ----------
+
+    [RelayCommand]
+    private async Task LoadFavoritesAsync()
+    {
+        var favorites = await Task.Run(() => _pages.GetFavoritesAsync());
+
+        Favorites.Clear();
+        foreach (var page in favorites)
+            Favorites.Add(new PageNodeViewModel(_pages, page, parent: null, hasChildren: false));
+        HasFavorites = Favorites.Count > 0;
+    }
+
+    [RelayCommand]
+    private Task OpenFavoriteAsync(PageNodeViewModel favorite) => RevealAsync(favorite.Id);
+
+    partial void OnSelectedPageChanged(PageNodeViewModel? value)
+    {
+        if (_watchedPage is not null)
+            _watchedPage.PropertyChanged -= OnWatchedPageChanged;
+        _watchedPage = value;
+        if (_watchedPage is not null)
+            _watchedPage.PropertyChanged += OnWatchedPageChanged;
+    }
+
+    private void OnWatchedPageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        var page = (PageNodeViewModel)sender!;
+        if (e.PropertyName == nameof(PageNodeViewModel.IsFavorite)
+            || (page.IsFavorite && e.PropertyName is nameof(PageNodeViewModel.Icon) or nameof(PageNodeViewModel.Title)))
+            LoadFavoritesCommand.Execute(null);
+    }
+
+    /// <summary>Ctrl+D: today's page in the Journal (created if needed).</summary>
+    [RelayCommand]
+    private async Task OpenTodayAsync()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var page = await Task.Run(() => _pages.GetOrCreateDailyNoteAsync(today));
+
+        // A page that was just created isn't in the loaded tree yet: reload it, then show the page
+        if (!await RevealAsync(page.Id))
+            await ShowRestoredPageAsync(page.Id);
     }
 
     // ---------- Create / rename / delete ----------

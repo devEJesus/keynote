@@ -105,6 +105,13 @@ internal static class Migrations
             INSERT INTO search (kind, item_id, page_id, text)
             SELECT 'block', id, page_id, text FROM block_search_text WHERE id = new.id AND text <> '';
         END;
+        """,
+
+        // 5: page icon (an emoji) and favorites
+        """
+        ALTER TABLE pages ADD COLUMN icon TEXT;
+        ALTER TABLE pages ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX ix_pages_favorite ON pages (is_favorite) WHERE is_favorite = 1;
         """
     ];
 }

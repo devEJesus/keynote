@@ -8,7 +8,9 @@ public sealed record Page(
     string DeviceId,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    DateTimeOffset? DeletedAt)
+    DateTimeOffset? DeletedAt,
+    string? Icon = null,      // an emoji shown before the title; null = none
+    bool IsFavorite = false)  // pinned to the Favorites list in the sidebar
 {
     public bool IsDeleted => DeletedAt is not null;
 };

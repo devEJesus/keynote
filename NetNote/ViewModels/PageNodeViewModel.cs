@@ -24,6 +24,15 @@ public partial class PageNodeViewModel : ViewModelBase
 
     [ObservableProperty] public partial string Title { get; set; }
 
+    /// <summary>An emoji shown before the title; null = none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIcon))]
+    public partial string? Icon { get; set; }
+
+    public bool HasIcon => Icon is not null;
+
+    [ObservableProperty] public partial bool IsFavorite { get; set; }
+
     // Bound two-way to TreeViewItem.IsExpanded (see SidebarView.axaml)
     [ObservableProperty] public partial bool IsExpanded { get; set; }
 
@@ -39,6 +48,8 @@ public partial class PageNodeViewModel : ViewModelBase
         Id = page.Id;
         Parent = parent;
         Title = page.Title;
+        Icon = page.Icon;
+        IsFavorite = page.IsFavorite;
 
         // The TreeView only shows an expand arrow when a node has children.
         // A placeholder child makes the arrow appear before the real children are loaded.
@@ -64,6 +75,36 @@ public partial class PageNodeViewModel : ViewModelBase
 
     [RelayCommand]
     private Task LoadChildrenAsync() => EnsureChildrenLoadedAsync();
+
+    // ---------- Icon, favorite ----------
+
+    /// <summary>A few common icons for the picker (the picker is built only when opened).</summary>
+    private static readonly string[] CommonIcons =
+    [
+        "📄", "📝", "📓", "📚", "📌", "📎", "📅", "📊", "📈", "💡",
+        "✅", "⭐", "🔥", "🚀", "🎯", "🧠", "💼", "🏠", "🛒", "✈️",
+        "🎓", "🔧", "💻", "🐛", "🔒", "💰", "❤️", "🎵", "🍳", "🌱"
+    ];
+
+    private IReadOnlyList<IconChoiceViewModel>? _iconChoices;
+
+    public IReadOnlyList<IconChoiceViewModel> IconChoices =>
+        _iconChoices ??= CommonIcons.Select(icon => new IconChoiceViewModel(icon, this)).ToList();
+
+    /// <summary>Sets the icon; null removes it.</summary>
+    [RelayCommand]
+    private async Task SetIconAsync(string? icon)
+    {
+        var page = await Task.Run(() => _pages!.SetIconAsync(Id, icon));
+        Icon = page.Icon;
+    }
+
+    [RelayCommand]
+    private async Task ToggleFavoriteAsync()
+    {
+        var page = await Task.Run(() => _pages!.SetFavoriteAsync(Id, !IsFavorite));
+        IsFavorite = page.IsFavorite;
+    }
 
     // ---------- Rename ----------
 
@@ -159,4 +200,13 @@ public partial class PageNodeViewModel : ViewModelBase
         // Back on the UI thread here: 'await' resumes where it started
         return rows.Select(row => new PageNodeViewModel(pages, row.Page, parent, row.HasChildren)).ToList();
     }
+}
+
+/// <summary>One emoji in the icon picker.</summary>
+public partial class IconChoiceViewModel(string icon, PageNodeViewModel owner) : ViewModelBase
+{
+    public string Icon { get; } = icon;
+
+    [RelayCommand]
+    private void Choose() => owner.SetIconCommand.Execute(Icon);
 }
