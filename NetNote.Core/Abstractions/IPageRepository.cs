@@ -39,6 +39,12 @@ public interface IPageRepository
     /// <summary>True if <paramref name="candidateId"/> is <paramref name="ancestorId"/> or is nested inside it.</summary>
     Task<bool> IsDescendantOrSelfAsync(Guid candidateId, Guid ancestorId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Deletes a page for good: the page, its subpages, all their blocks, their history (change log)
+    /// and search entries. Not undoable.
+    /// </summary>
+    Task PurgeAsync(Guid id, CancellationToken ct = default);
+
     /// <summary>Saves a new page and records the change.</summary>
     Task InsertAsync(Page page, CancellationToken ct = default);
 

@@ -13,4 +13,10 @@ public interface IBackupStore
     IReadOnlyList<string> List();
 
     void Delete(string name);
+
+    /// <summary>
+    /// The stored files (images) the backups refer to. Backups hold only the database, so these files
+    /// must be kept for a restored backup to show its images.
+    /// </summary>
+    Task<IReadOnlySet<string>> GetReferencedFilesAsync(CancellationToken ct = default);
 }

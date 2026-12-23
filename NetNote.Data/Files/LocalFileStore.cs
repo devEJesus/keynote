@@ -27,6 +27,15 @@ public sealed class LocalFileStore : IFileStore
         return storedName;
     }
 
+    public IReadOnlyList<(string Name, DateTimeOffset WrittenAt)> List() =>
+        Directory.Exists(_directory)
+            ? new DirectoryInfo(_directory).EnumerateFiles()
+                .Select(f => (f.Name, new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero)))
+                .ToList()
+            : [];
+
+    public void Delete(string storedName) => File.Delete(GetFullPath(storedName));
+
     // GetFileName strips any folder parts, so a stored name can never point outside the store
     public string GetFullPath(string storedName) => Path.Combine(_directory, Path.GetFileName(storedName));
 }

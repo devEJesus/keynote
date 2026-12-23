@@ -112,6 +112,25 @@ internal static class Migrations
         ALTER TABLE pages ADD COLUMN icon TEXT;
         ALTER TABLE pages ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;
         CREATE INDEX ix_pages_favorite ON pages (is_favorite) WHERE is_favorite = 1;
+        """,
+
+        // 6: search the text as it reads: without Markdown markers, and without link URLs
+        //    (before, "page" matched every block with a link to a page: netnote://page/...).
+        //    plain_text() is a C# function registered on each connection (SqliteConnectionFactory).
+        """
+        DROP VIEW block_search_text;
+        CREATE VIEW block_search_text AS
+        SELECT b.id, b.page_id,
+               CASE WHEN b.type = 'Table'
+                    THEN (SELECT group_concat(value, ' ') FROM json_tree(b.props, '$.rows') WHERE type = 'text')
+                    WHEN b.type = 'Code' THEN b.content
+                    ELSE plain_text(b.content) END AS text
+        FROM blocks b
+        WHERE b.deleted_at IS NULL;
+
+        DELETE FROM search WHERE kind = 'block';
+        INSERT INTO search (kind, item_id, page_id, text)
+        SELECT 'block', id, page_id, text FROM block_search_text WHERE text <> '';
         """
     ];
 }

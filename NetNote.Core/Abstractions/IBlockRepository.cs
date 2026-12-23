@@ -11,6 +11,12 @@ public interface IBlockRepository
     /// Nested blocks are included; group them by <see cref="Block.ParentBlockId"/>.</summary>
     Task<IReadOnlyList<Block>> GetByPageAsync(Guid pageId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Every stored file name a block refers to, now or in its history (deleted blocks and older versions
+    /// count: undo, restore and page history can bring them back).
+    /// </summary>
+    Task<IReadOnlySet<string>> GetReferencedFilesAsync(CancellationToken ct = default);
+
     /// <summary>A block and everything nested in it, at any depth, including deleted blocks.</summary>
     Task<IReadOnlyList<Block>> GetSubtreeAsync(Guid id, CancellationToken ct = default);
 

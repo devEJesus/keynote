@@ -27,7 +27,7 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
         _export = export;
         _templates = templates;
         _dialogs = dialogs;
-        Trash = new TrashViewModel(pages, this);
+        Trash = new TrashViewModel(pages, dialogs, this);
     }
 
     public ObservableCollection<PageNodeViewModel> RootPages { get; } = [];

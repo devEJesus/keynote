@@ -1,4 +1,5 @@
 using Dapper;
+using Microsoft.Data.Sqlite;
 using NetNote.Core.Abstractions;
 
 namespace NetNote.Data.Files;
@@ -36,4 +37,32 @@ public sealed class SqliteBackupStore(ISqliteConnectionFactory connectionFactory
             : [];
 
     public void Delete(string name) => File.Delete(Path.Combine(folder, name));
+
+    public async Task<IReadOnlySet<string>> GetReferencedFilesAsync(CancellationToken ct = default)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in List().Where(n => n.EndsWith(".db", StringComparison.OrdinalIgnoreCase)))
+        {
+            // Read-only, not pooled: the backup file must not stay open (it may be deleted next)
+            var connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = Path.Combine(folder, name),
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false
+            }.ToString();
+
+            await using var connection = new SqliteConnection(connectionString);
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+            var sources = await connection.QueryAsync<string>(
+                """
+                SELECT json_extract(props, '$.source') FROM blocks WHERE json_extract(props, '$.source') IS NOT NULL
+                UNION
+                SELECT json_extract(value, '$.source') FROM change_log
+                WHERE entity = 'block' AND field = 'props' AND json_valid(value) AND json_extract(value, '$.source') IS NOT NULL
+                """).ConfigureAwait(false);
+            names.UnionWith(sources);
+        }
+
+        return names;
+    }
 }

@@ -31,6 +31,10 @@ public static class InlineMarkdown
         return Merge(spans);
     }
 
+    /// <summary>The text as it reads, without markers or link URLs (for search and previews).</summary>
+    public static string ToPlainText(string text) =>
+        text.Length == 0 ? text : string.Concat(Parse(text).Select(span => span.Text));
+
     /// <summary>True if the text contains any formatting (cheap check before rendering it styled).</summary>
     public static bool HasFormatting(string text)
     {

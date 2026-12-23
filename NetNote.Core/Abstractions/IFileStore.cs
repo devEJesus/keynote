@@ -11,4 +11,9 @@ public interface IFileStore
 
     /// <summary>Full path of a stored file, from the name <see cref="SaveAsync"/> returned.</summary>
     string GetFullPath(string storedName);
+
+    /// <summary>The stored files: name and when it was written.</summary>
+    IReadOnlyList<(string Name, DateTimeOffset WrittenAt)> List();
+
+    void Delete(string storedName);
 }

@@ -177,6 +177,37 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         return found != 0;
     }
 
+    public async Task PurgeAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        // The page and everything below it, once, in a temp table the deletes below can use
+        await connection.ExecuteAsync(
+            """
+            CREATE TEMP TABLE purge_pages AS
+            WITH RECURSIVE subtree(id) AS (
+                SELECT id FROM pages WHERE id = @Id
+                UNION ALL
+                SELECT p.id FROM pages p JOIN subtree s ON p.parent_id = s.id
+            )
+            SELECT id FROM subtree;
+
+            DELETE FROM change_log WHERE entity = 'block'
+                AND entity_id IN (SELECT id FROM blocks WHERE page_id IN (SELECT id FROM purge_pages));
+            DELETE FROM change_log WHERE entity = 'page' AND entity_id IN (SELECT id FROM purge_pages);
+            DELETE FROM search WHERE page_id IN (SELECT id FROM purge_pages);
+            DELETE FROM blocks WHERE page_id IN (SELECT id FROM purge_pages);
+            DELETE FROM pages WHERE id IN (SELECT id FROM purge_pages);
+
+            DROP TABLE purge_pages;
+            """,
+            new { Id = id, ct },
+            transaction).ConfigureAwait(false);
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+    }
+
     // ---------- Writes (always page + change log in one transaction) ----------
 
     public async Task InsertAsync(Page page, CancellationToken ct = default)

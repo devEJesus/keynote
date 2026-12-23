@@ -83,3 +83,27 @@ public class SearchTests
         await db.Search.SearchAsync(text); // must not throw an FTS5 syntax error
     }
 }
+
+public class SearchPlainTextTests
+{
+    [Fact]
+    public async Task Search_IgnoresMarkersAndLinkUrls()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var page = (await db.Pages.CreateAsync("Notes", null))!;
+        var other = (await db.Pages.CreateAsync("Other", null))!;
+        await db.Blocks.CreateAsync(page.Id, NetNote.Core.Enums.BlockType.Paragraph,
+            $"a **bold** word and {NetNote.Core.Formatting.PageLinks.Markdown("Other", other.Id)}");
+
+        var bold = Assert.Single(await db.Search.SearchAsync("bold"));
+        Assert.Equal("a bold word and Other", bold.Snippet);
+        Assert.Empty(await db.Search.SearchAsync("netnote")); // the link's URL isn't text
+    }
+
+    [Fact]
+    public async Task NewPage_IsUntitled()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        Assert.Equal("Untitled", (await db.Pages.CreateAsync(null, null))!.Title);
+    }
+}

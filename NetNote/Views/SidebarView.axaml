@@ -22,7 +22,11 @@
             <Button.Flyout>
                 <Flyout Placement="RightEdgeAlignedBottom">
                     <StackPanel x:DataType="vm:TrashViewModel" DataContext="{Binding Trash}" Width="280" Spacing="4">
-                        <TextBlock Text="Trash" FontWeight="SemiBold" Margin="4,0,0,4" />
+                        <DockPanel Margin="4,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="Empty trash" Command="{Binding EmptyCommand}"
+                                    IsVisible="{Binding !IsEmpty}" FontSize="12" Padding="6,2" />
+                            <TextBlock Text="Trash" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
                         <TextBlock IsVisible="{Binding IsEmpty}"
                                    Text="The trash is empty."
                                    Margin="4"
@@ -32,6 +36,10 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="vm:TrashItemViewModel">
                                         <DockPanel Margin="4,2">
+                                            <Button DockPanel.Dock="Right" Content="&#x2715;"
+                                                    ToolTip.Tip="Delete forever"
+                                                    Command="{Binding DeleteForeverCommand}"
+                                                    Background="Transparent" BorderThickness="0" Padding="6,2" />
                                             <Button DockPanel.Dock="Right" Content="Restore"
                                                     Command="{Binding RestoreCommand}" />
                                             <StackPanel VerticalAlignment="Center">

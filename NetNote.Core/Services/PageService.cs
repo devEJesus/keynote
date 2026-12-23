@@ -185,6 +185,25 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
     public Task<IReadOnlyList<Page>> GetBacklinksAsync(Guid pageId, CancellationToken ct = default) =>
         pages.GetPagesMentioningAsync(PageLinks.UrlFor(pageId), pageId, ct);
 
+    /// <summary>Deletes a page in the trash for good, with its subpages and their blocks. Not undoable.</summary>
+    public async Task DeleteForeverAsync(Guid id, CancellationToken ct = default)
+    {
+        var page = await pages.GetByIdAsync(id, ct);
+        if (page is null)
+            return;
+        if (!page.IsDeleted)
+            throw new InvalidOperationException("Only pages in the trash can be deleted for good.");
+
+        await pages.PurgeAsync(id, ct);
+    }
+
+    /// <summary>Deletes every page in the trash for good.</summary>
+    public async Task EmptyTrashAsync(CancellationToken ct = default)
+    {
+        foreach (var page in await pages.GetDeletedAsync(ct))
+            await DeleteForeverAsync(page.Id, ct); // may already be gone, inside an earlier one
+    }
+
     /// <summary>A non-deleted page; throws if it doesn't exist.</summary>
     public Task<Page> GetByIdAsync(Guid id, CancellationToken ct = default) => GetExistingAsync(id, ct);
 
@@ -234,5 +253,5 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
         return page;
     }
 
-    private static string NormalizeTitle(string? title) => string.IsNullOrWhiteSpace(title) ? "Undefined" : title.Trim();
+    private static string NormalizeTitle(string? title) => string.IsNullOrWhiteSpace(title) ? "Untitled" : title.Trim();
 }

@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using NetNote.Core.Formatting;
 
 namespace NetNote.Data;
 
@@ -46,6 +47,11 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory
                               PRAGMA busy_timeout = 5000;
                               """;
         await command.ExecuteNonQueryAsync(ct);
+
+        // plain_text(content): block text without Markdown markers or link URLs, for the search index
+        // (see migration 6). Registered on every connection, because the search triggers use it.
+        connection.CreateFunction("plain_text", (string? text) => text is null ? null : InlineMarkdown.ToPlainText(text),
+            isDeterministic: true);
 
         return connection;
     }

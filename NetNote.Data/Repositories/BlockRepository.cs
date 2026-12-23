@@ -46,6 +46,22 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
         return blocks.AsList();
     }
 
+    public async Task<IReadOnlySet<string>> GetReferencedFilesAsync(CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        // No parameters object: see PageRepository.GetDeletedAsync
+        var names = await connection.QueryAsync<string>(
+            """
+            SELECT json_extract(props, '$.source') FROM blocks WHERE json_extract(props, '$.source') IS NOT NULL
+            UNION
+            SELECT json_extract(value, '$.source') FROM change_log
+            WHERE entity = 'block' AND field = 'props' AND json_valid(value) AND json_extract(value, '$.source') IS NOT NULL
+            """).ConfigureAwait(false);
+
+        return names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
     public async Task<IReadOnlyList<Block>> GetSubtreeAsync(Guid id, CancellationToken ct = default)
     {
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);

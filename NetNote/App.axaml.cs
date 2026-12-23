@@ -45,6 +45,7 @@ public partial class App : Application
         services.AddSingleton<TemplateService>();
         services.AddSingleton<ImportService>();
         services.AddSingleton<HistoryService>();
+        services.AddSingleton<FileCleanupService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
@@ -118,6 +119,9 @@ public partial class App : Application
         try
         {
             await Task.Run(() => backup.BackUpIfDueAsync());
+
+            // Then remove image files that nothing refers to: not the database, its history, or any backup
+            await Task.Run(() => Services.GetRequiredService<FileCleanupService>().DeleteUnusedAsync());
         }
         catch (Exception e)
         {
