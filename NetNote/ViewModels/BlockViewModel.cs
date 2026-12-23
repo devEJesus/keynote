@@ -13,7 +13,7 @@ namespace NetNote.ViewModels;
 /// One block in the page editor. Text edits are saved automatically shortly after the user stops typing.
 /// Owns the block's "/" menu; structural keys (Enter, Backspace, arrows) are passed to the editor.
 /// </summary>
-public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHandler
+public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHandler, IEditOnClickHandler
 {
     // Wait this long after the last keystroke before saving
     private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(500);
@@ -58,7 +58,58 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     [NotifyPropertyChangedFor(nameof(IsDivider), nameof(HasText), nameof(IsListItem), nameof(HasImage))]
     [NotifyPropertyChangedFor(nameof(IsTable), nameof(ShowsFormatted), nameof(IsCallout), nameof(IsToggle))]
     [NotifyPropertyChangedFor(nameof(ShowsHighlighted))]
+    [NotifyPropertyChangedFor(nameof(TodoPart), nameof(TogglePart), nameof(CalloutPart), nameof(CodePart))]
+    [NotifyPropertyChangedFor(nameof(DividerPart), nameof(ImagePart), nameof(TablePart))]
+    [NotifyPropertyChangedFor(nameof(ShowsText), nameof(ShowsCode))]
     public partial BlockType Type { get; private set; }
+
+    /// <summary>
+    /// True while this block is being edited: only then does its row have a TextBox (the others show their
+    /// text in a light TextBlock). Asking for the focus turns it on; the focus leaving turns it off.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditorPart), nameof(ShowsText), nameof(ShowsCode))]
+    public partial bool IsEditing { get; private set; }
+
+    public BlockViewModel? EditorPart => IsEditing ? this : null;
+
+    /// <summary>The shown (not edited) text: formatted text, or code in colour.</summary>
+    public bool ShowsText => HasText && !IsCode && !IsEditing;
+    public bool ShowsCode => IsCode && !IsEditing;
+
+    // A focus or selection request puts the block in edit mode, so it has a TextBox to receive it
+    partial void OnFocusCaretChanged(int? value)
+    {
+        if (value is not null)
+            IsEditing = true;
+    }
+
+    partial void OnSelectionRequestChanged(TextSelection? value)
+    {
+        if (value is not null)
+            IsEditing = true;
+    }
+
+    public void BeginEditAtShown(int shownIndex) => RequestFocus(ToContentIndex(shownIndex));
+
+    public void OpenLinkAtShown(int shownIndex) => OpenLinkAt(ToContentIndex(shownIndex));
+
+    // Code is shown as it is; other text without its Markdown markers
+    private int ToContentIndex(int shownIndex) =>
+        IsCode ? Math.Clamp(shownIndex, 0, Content.Length) : InlineMarkdown.ToMarkdownIndex(Content, shownIndex);
+
+    // Parts of a block's row that only some blocks use. The view creates a part only while its property
+    // isn't null: a plain paragraph doesn't build a checkbox, a table, popups... Rows are created as the
+    // page scrolls, so fewer controls per row means faster opening and smoother scrolling.
+    public BlockViewModel? TodoPart => IsTodo ? this : null;
+    public BlockViewModel? TogglePart => IsToggle ? this : null;
+    public BlockViewModel? CalloutPart => IsCallout ? this : null;
+    public BlockViewModel? CodePart => IsCode ? this : null;
+    public BlockViewModel? DividerPart => IsDivider ? this : null;
+    public BlockViewModel? ImagePart => IsImage ? this : null;
+    public BlockViewModel? TablePart => IsTable ? this : null;
+    public BlockViewModel? SlashMenuPart => IsSlashMenuOpen ? this : null;
+    public BlockViewModel? LinkMenuPart => IsLinkMenuOpen ? this : null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsHeading1), nameof(IsHeading2), nameof(IsHeading3), nameof(Placeholder))]
@@ -177,7 +228,9 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
     // "/" menu
     public ObservableCollection<SlashItemViewModel> SlashItems { get; } = [];
-    [ObservableProperty] public partial bool IsSlashMenuOpen { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SlashMenuPart))]
+    public partial bool IsSlashMenuOpen { get; private set; }
 
     public BlockViewModel(BlockService blocks, PageEditorViewModel editor, Block block)
     {
@@ -465,6 +518,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         if (IsSlashMenuOpen)
             DismissSlashMenu();
         CloseLinkMenu();
+        IsEditing = false; // back to the light TextBlock
     }
 
     // ---------- "[[" page picker ----------
@@ -472,7 +526,9 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     // Choosing one replaces "[[text" with a link to the page.
 
     public ObservableCollection<LinkItemViewModel> LinkItems { get; } = [];
-    [ObservableProperty] public partial bool IsLinkMenuOpen { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LinkMenuPart))]
+    public partial bool IsLinkMenuOpen { get; private set; }
 
     private int _linkStart = -1;        // where the "[[" is
     private int _linkDismissedAt = -1;  // Esc closed the picker for the "[[" at this position

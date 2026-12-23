@@ -36,6 +36,14 @@ public readonly record struct BlockCaret(
 /// <summary>A range of text to select (see FocusRequest.Selection).</summary>
 public readonly record struct TextSelection(int Start, int End);
 
+/// <summary>Clicks on a block's shown (not edited) text; positions are in the text as shown, without Markdown.</summary>
+public interface IEditOnClickHandler
+{
+    void BeginEditAtShown(int shownIndex);
+
+    void OpenLinkAtShown(int shownIndex);
+}
+
 /// <summary>Implemented by blocks whose text can contain links: Ctrl+click opens the one under the caret.</summary>
 public interface ILinkHandler
 {

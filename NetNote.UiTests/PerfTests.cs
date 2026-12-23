@@ -18,8 +18,25 @@ public class PerfTests
 
     private static bool Enabled => Environment.GetEnvironmentVariable("NETNOTE_PERF") == "1";
 
-    private static void Report(string what, TimeSpan time) =>
+    private readonly Dictionary<string, double> _times = [];
+
+    private void Report(string what, TimeSpan time)
+    {
+        _times[what] = time.TotalMilliseconds;
         TestContext.Current.SendDiagnosticMessage($"PERF {what,-34} {time.TotalMilliseconds,8:F1} ms");
+    }
+
+    // Generous limits (about 3x the measured times, headless and in Release): a change that makes these
+    // clearly slower fails the perf run instead of going unnoticed
+    private static readonly Dictionary<string, double> Budgets = new()
+    {
+        [$"open a {BigPageBlocks}-block page"] = 600,
+        ["Enter in the middle"] = 150,
+        ["Backspace merge in the middle"] = 150,
+        ["Tab (nest) in the middle"] = 200,
+        ["undo (Ctrl+Z)"] = 150,
+        ["switch to a small page"] = 150,
+    };
 
     private static async Task<TimeSpan> TimeAsync(Func<Task> action)
     {
@@ -64,6 +81,7 @@ public class PerfTests
         }
         Report("keystroke (average of 100)", keys.Elapsed / 100);
         TestContext.Current.SendDiagnosticMessage($"PERF   rows rebuilt while typing: {NetNote.Views.Behaviors.BlockKeyboard.RowRebuilds}");
+        Assert.Equal(0, NetNote.Views.Behaviors.BlockKeyboard.RowRebuilds); // the page must never jump while typing
         var vm = Stopwatch.StartNew();
         for (var i = 0; i < 100; i++)
             middle.Content += "y";
@@ -135,6 +153,9 @@ public class PerfTests
             await app.Main.Sidebar.RevealAsync(app.Main.Sidebar.RootPages[0].Id);
             await app.WaitFastAsync(() => app.Main.Editor is { LoadCommand.IsRunning: false } e && e.Page.Id != bigPageId);
         }));
+
+        foreach (var (what, limit) in Budgets)
+            Assert.True(_times[what] <= limit, $"{what}: {_times[what]:F0} ms, over the {limit} ms budget");
     }
 
     // Straight SQL in one transaction: seeding through the services would take minutes, and isn't what's measured

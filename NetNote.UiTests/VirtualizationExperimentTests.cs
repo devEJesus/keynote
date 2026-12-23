@@ -68,23 +68,25 @@ public class VirtualizationExperimentTests
         }
 
         var target = rows[150];
-        TextBox Box() => window.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.DataContext == target && t.IsEffectivelyVisible)
-                         ?? throw new InvalidOperationException("The row is gone from the screen (the page jumped)");
-        var box = Box();
-        var rebuilds = new List<int>();
+        TextBox? Box() => window.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.DataContext == target && t.IsEffectivelyVisible);
+        var box = Box()!;
+        var result = "row kept";
         for (var i = 0; i < 100; i++)
         {
             target.Text += " grows";
             Dispatcher.UIThread.RunJobs();
-            if (!box.IsAttachedToVisualTree())
-            {
-                rebuilds.Add(i);
-                box = Box();
-            }
+            if (box.IsAttachedToVisualTree())
+                continue;
+
+            result = Box() is { } again ? $"row rebuilt at step {i}" : $"page jumped at step {i} (the row is off screen)";
+            if (Box() is not { } next)
+                break;
+            box = next;
         }
 
-        TestContext.Current.SendDiagnosticMessage(
-            $"PERF layout={layout} userScroll={scrollLikeAUser}: rebuilds at steps [{string.Join(",", rebuilds)}]");
+        TestContext.Current.SendDiagnosticMessage($"PERF layout={layout} userScroll={scrollLikeAUser}: {result}");
+        if (layout == "measured")
+            Assert.Equal("row kept", result); // our panel must keep the row in place
         window.Close();
     }
 }

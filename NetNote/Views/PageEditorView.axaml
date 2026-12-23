@@ -79,6 +79,7 @@
         <!-- Formatted text shown over a block that isn't being edited: same font and padding as the TextBox -->
         <Style Selector="TextBlock.rendered">
             <Setter Property="Padding" Value="2,4" />
+            <Setter Property="MinHeight" Value="28" /> <!-- an empty block keeps one line, like its TextBox -->
             <Setter Property="FontSize" Value="15" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
@@ -417,25 +418,43 @@
 
                             <DockPanel Grid.Column="2">
                                 <!-- Marker in front of list items -->
-                                <CheckBox DockPanel.Dock="Left"
-                                          IsVisible="{Binding IsTodo}"
-                                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                          Command="{Binding SaveCheckedCommand}"
-                                          VerticalAlignment="Top"
-                                          MinWidth="0"
-                                          Margin="0,0,4,0" />
+                                <ContentPresenter Content="{Binding TodoPart}" DockPanel.Dock="Left">
+                                    <ContentPresenter.ContentTemplate>
+                                        <DataTemplate DataType="vm:BlockViewModel">
+                                            <CheckBox DockPanel.Dock="Left"
+                                                      IsVisible="{Binding IsTodo}"
+                                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                      Command="{Binding SaveCheckedCommand}"
+                                                      VerticalAlignment="Top"
+                                                      MinWidth="0"
+                                                      Margin="0,0,4,0" />
+                                        </DataTemplate>
+                                    </ContentPresenter.ContentTemplate>
+                                </ContentPresenter>
                                 <!-- Toggle: arrow that shows or hides the nested blocks -->
-                                <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsToggle}"
-                                        Command="{Binding ToggleCollapsedCommand}">
-                                    <Panel>
-                                        <TextBlock Text="&#x25B8;" IsVisible="{Binding IsCollapsed}" />
-                                        <TextBlock Text="&#x25BE;" IsVisible="{Binding !IsCollapsed}" />
-                                    </Panel>
-                                </Button>
+                                <ContentPresenter Content="{Binding TogglePart}" DockPanel.Dock="Left">
+                                    <ContentPresenter.ContentTemplate>
+                                        <DataTemplate DataType="vm:BlockViewModel">
+                                            <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsToggle}"
+                                                    Command="{Binding ToggleCollapsedCommand}">
+                                                <Panel>
+                                                    <TextBlock Text="&#x25B8;" IsVisible="{Binding IsCollapsed}" />
+                                                    <TextBlock Text="&#x25BE;" IsVisible="{Binding !IsCollapsed}" />
+                                                </Panel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ContentPresenter.ContentTemplate>
+                                </ContentPresenter>
                                 <!-- Callout: its icon (click for the next one) -->
-                                <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsCallout}"
-                                        Content="{Binding CalloutIcon}" Command="{Binding NextCalloutIconCommand}"
-                                        ToolTip.Tip="Change icon" />
+                                <ContentPresenter Content="{Binding CalloutPart}" DockPanel.Dock="Left">
+                                    <ContentPresenter.ContentTemplate>
+                                        <DataTemplate DataType="vm:BlockViewModel">
+                                            <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsCallout}"
+                                                    Content="{Binding CalloutIcon}" Command="{Binding NextCalloutIconCommand}"
+                                                    ToolTip.Tip="Change icon" />
+                                        </DataTemplate>
+                                    </ContentPresenter.ContentTemplate>
+                                </ContentPresenter>
                                 <TextBlock DockPanel.Dock="Left"
                                            Classes="marker"
                                            IsVisible="{Binding IsBulleted}"
@@ -447,77 +466,95 @@
 
                                 <Panel>
                                     <!-- Divider: a line, with an x to remove it -->
-                                    <DockPanel Classes="nonText" IsVisible="{Binding IsDivider}" Background="Transparent">
-                                        <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
-                                                ToolTip.Tip="Remove divider" Command="{Binding RemoveCommand}" />
-                                        <Border Height="1" Margin="2,12"
-                                                Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                                    </DockPanel>
+                                    <ContentPresenter Content="{Binding DividerPart}">
+                                        <ContentPresenter.ContentTemplate>
+                                            <DataTemplate DataType="vm:BlockViewModel">
+                                                <DockPanel Classes="nonText" IsVisible="{Binding IsDivider}" Background="Transparent">
+                                                    <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
+                                                            ToolTip.Tip="Remove divider" Command="{Binding RemoveCommand}" />
+                                                    <Border Height="1" Margin="2,12"
+                                                            Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ContentPresenter.ContentTemplate>
+                                    </ContentPresenter>
 
                                     <!-- Image: the picture, or a button to choose one -->
-                                    <DockPanel Classes="nonText" IsVisible="{Binding IsImage}" Background="Transparent">
-                                        <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
-                                                ToolTip.Tip="Remove image" Command="{Binding RemoveCommand}" />
-                                        <Panel Margin="2,6">
-                                            <Image IsVisible="{Binding HasImage}"
-                                                   Source="{Binding ImagePath, Converter={x:Static converters:ImageFileConverter.Instance}}"
-                                                   Stretch="Uniform"
-                                                   StretchDirection="DownOnly"
-                                                   HorizontalAlignment="Left" />
-                                            <Button IsVisible="{Binding !HasImage}"
-                                                    Content="Choose image..."
-                                                    Command="{Binding ChooseImageCommand}" />
-                                        </Panel>
-                                    </DockPanel>
+                                    <ContentPresenter Content="{Binding ImagePart}">
+                                        <ContentPresenter.ContentTemplate>
+                                            <DataTemplate DataType="vm:BlockViewModel">
+                                                <DockPanel Classes="nonText" IsVisible="{Binding IsImage}" Background="Transparent">
+                                                    <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
+                                                            ToolTip.Tip="Remove image" Command="{Binding RemoveCommand}" />
+                                                    <Panel Margin="2,6">
+                                                        <Image IsVisible="{Binding HasImage}"
+                                                               Source="{Binding ImagePath, Converter={x:Static converters:ImageFileConverter.Instance}}"
+                                                               Stretch="Uniform"
+                                                               StretchDirection="DownOnly"
+                                                               HorizontalAlignment="Left" />
+                                                        <Button IsVisible="{Binding !HasImage}"
+                                                                Content="Choose image..."
+                                                                Command="{Binding ChooseImageCommand}" />
+                                                    </Panel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ContentPresenter.ContentTemplate>
+                                    </ContentPresenter>
 
                                     <!-- Table: grid of cells; right-click a cell for row/column actions -->
-                                    <DockPanel Classes="nonText" IsVisible="{Binding IsTable}" Background="Transparent" Margin="0,6">
-                                        <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
-                                                ToolTip.Tip="Remove table" Command="{Binding RemoveCommand}" />
-                                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
-                                            <Button Classes="tableAdd" Content="+ Row" Command="{Binding AddTableRowCommand}" />
-                                            <Button Classes="tableAdd" Content="+ Column" Command="{Binding AddTableColumnCommand}" />
-                                        </StackPanel>
-                                        <Border Classes="table">
-                                            <ItemsControl ItemsSource="{Binding TableRows}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate DataType="vm:TableRowViewModel">
-                                                        <ItemsControl ItemsSource="{Binding Cells}">
-                                                            <!-- One row: cells share the width equally -->
-                                                            <ItemsControl.ItemsPanel>
-                                                                <ItemsPanelTemplate>
-                                                                    <UniformGrid Rows="1" />
-                                                                </ItemsPanelTemplate>
-                                                            </ItemsControl.ItemsPanel>
+                                    <ContentPresenter Content="{Binding TablePart}">
+                                        <ContentPresenter.ContentTemplate>
+                                            <DataTemplate DataType="vm:BlockViewModel">
+                                                <DockPanel Classes="nonText" IsVisible="{Binding IsTable}" Background="Transparent" Margin="0,6">
+                                                    <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
+                                                            ToolTip.Tip="Remove table" Command="{Binding RemoveCommand}" />
+                                                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                                                        <Button Classes="tableAdd" Content="+ Row" Command="{Binding AddTableRowCommand}" />
+                                                        <Button Classes="tableAdd" Content="+ Column" Command="{Binding AddTableColumnCommand}" />
+                                                    </StackPanel>
+                                                    <Border Classes="table">
+                                                        <ItemsControl ItemsSource="{Binding TableRows}">
                                                             <ItemsControl.ItemTemplate>
-                                                                <DataTemplate DataType="vm:TableCellViewModel">
-                                                                    <Border Classes="cell">
-                                                                        <TextBox Classes="cell"
-                                                                                 Classes.header="{Binding IsHeader}"
-                                                                                 Text="{Binding Text, Mode=TwoWay}"
-                                                                                 behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}">
-                                                                            <!-- Replaces the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work) -->
-                                                                            <TextBox.ContextFlyout>
-                                                                                <MenuFlyout>
-                                                                                    <MenuItem Header="Insert row above" Command="{Binding InsertRowAboveCommand}" />
-                                                                                    <MenuItem Header="Insert row below" Command="{Binding InsertRowBelowCommand}" />
-                                                                                    <MenuItem Header="Delete row" Command="{Binding DeleteRowCommand}" />
-                                                                                    <Separator />
-                                                                                    <MenuItem Header="Insert column left" Command="{Binding InsertColumnLeftCommand}" />
-                                                                                    <MenuItem Header="Insert column right" Command="{Binding InsertColumnRightCommand}" />
-                                                                                    <MenuItem Header="Delete column" Command="{Binding DeleteColumnCommand}" />
-                                                                                </MenuFlyout>
-                                                                            </TextBox.ContextFlyout>
-                                                                        </TextBox>
-                                                                    </Border>
+                                                                <DataTemplate DataType="vm:TableRowViewModel">
+                                                                    <ItemsControl ItemsSource="{Binding Cells}">
+                                                                        <!-- One row: cells share the width equally -->
+                                                                        <ItemsControl.ItemsPanel>
+                                                                            <ItemsPanelTemplate>
+                                                                                <UniformGrid Rows="1" />
+                                                                            </ItemsPanelTemplate>
+                                                                        </ItemsControl.ItemsPanel>
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate DataType="vm:TableCellViewModel">
+                                                                                <Border Classes="cell">
+                                                                                    <TextBox Classes="cell"
+                                                                                             Classes.header="{Binding IsHeader}"
+                                                                                             Text="{Binding Text, Mode=TwoWay}"
+                                                                                             behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}">
+                                                                                        <!-- Replaces the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work) -->
+                                                                                        <TextBox.ContextFlyout>
+                                                                                            <MenuFlyout>
+                                                                                                <MenuItem Header="Insert row above" Command="{Binding InsertRowAboveCommand}" />
+                                                                                                <MenuItem Header="Insert row below" Command="{Binding InsertRowBelowCommand}" />
+                                                                                                <MenuItem Header="Delete row" Command="{Binding DeleteRowCommand}" />
+                                                                                                <Separator />
+                                                                                                <MenuItem Header="Insert column left" Command="{Binding InsertColumnLeftCommand}" />
+                                                                                                <MenuItem Header="Insert column right" Command="{Binding InsertColumnRightCommand}" />
+                                                                                                <MenuItem Header="Delete column" Command="{Binding DeleteColumnCommand}" />
+                                                                                            </MenuFlyout>
+                                                                                        </TextBox.ContextFlyout>
+                                                                                    </TextBox>
+                                                                                </Border>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </Border>
-                                    </DockPanel>
+                                                    </Border>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ContentPresenter.ContentTemplate>
+                                    </ContentPresenter>
 
                                     <!-- Text blocks: paragraph, headings, lists, quote, code -->
                                     <Border Classes="blockBody"
@@ -526,117 +563,134 @@
                                             Classes.callout="{Binding IsCallout}"
                                             IsVisible="{Binding HasText}">
                                         <Panel>
-                                            <TextBox x:Name="BlockText"
-                                                     Classes="block"
-                                                     Classes.h1="{Binding IsHeading1}"
-                                                     Classes.h2="{Binding IsHeading2}"
-                                                     Classes.h3="{Binding IsHeading3}"
-                                                     Classes.done="{Binding IsDone}"
-                                                     Classes.code="{Binding IsCode}"
-                                                     Classes.formatted="{Binding ShowsFormatted}"
-                                                     Classes.highlighted="{Binding ShowsHighlighted}"
-                                                     Text="{Binding Content, Mode=TwoWay}"
-                                                     behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}"
-                                                     behaviors:FocusRequest.Selection="{Binding SelectionRequest, Mode=TwoWay}"
-                                                     behaviors:BlockKeyboard.Handler="{Binding}"
-                                                     behaviors:LinkClick.Handler="{Binding}" />
-
-                                            <!-- The same text, formatted, while the block isn't being edited. Clicks go through
-                                                 to the TextBox underneath (its text is invisible meanwhile), which then shows the Markdown. -->
+                                            <!-- The text as shown: formatted, without Markdown. Click to edit (the caret goes where the click was),
+                                                 Ctrl+click opens a link. Only the edited block has a TextBox: rows stay light on long pages. -->
                                             <TextBlock Classes="rendered"
                                                        Classes.h1="{Binding IsHeading1}"
                                                        Classes.h2="{Binding IsHeading2}"
                                                        Classes.h3="{Binding IsHeading3}"
                                                        Classes.done="{Binding IsDone}"
-                                                       IsHitTestVisible="False"
-                                                       behaviors:InlineMarkdownText.Source="{Binding Content}">
-                                                <TextBlock.IsVisible>
-                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                        <Binding Path="ShowsFormatted" />
-                                                        <Binding Path="!IsFocused" ElementName="BlockText" />
-                                                    </MultiBinding>
-                                                </TextBlock.IsVisible>
-                                            </TextBlock>
+                                                       Background="Transparent"
+                                                       Cursor="IBeam"
+                                                       IsVisible="{Binding ShowsText}"
+                                                       behaviors:EditOnClick.Handler="{Binding}"
+                                                       behaviors:InlineMarkdownText.Source="{Binding Content}" />
 
-                                            <!-- Code in colour while the block isn't being edited (clicks go through to the TextBox) -->
+                                            <!-- Code: in colour while not being edited -->
                                             <TextBlock Classes="rendered code"
-                                                       IsHitTestVisible="False"
+                                                       Background="Transparent"
+                                                       Cursor="IBeam"
+                                                       IsVisible="{Binding ShowsCode}"
+                                                       behaviors:EditOnClick.Handler="{Binding}"
                                                        behaviors:CodeHighlightText.Language="{Binding CodeLanguage}"
-                                                       behaviors:CodeHighlightText.Source="{Binding Content}">
-                                                <TextBlock.IsVisible>
-                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                        <Binding Path="ShowsHighlighted" />
-                                                        <Binding Path="!IsFocused" ElementName="BlockText" />
-                                                    </MultiBinding>
-                                                </TextBlock.IsVisible>
-                                            </TextBlock>
+                                                       behaviors:CodeHighlightText.Source="{Binding Content}" />
+
+                                            <!-- The editor: a TextBox (and its menus) only while this block is being edited -->
+                                            <ContentControl Content="{Binding EditorPart}">
+                                                <ContentControl.ContentTemplate>
+                                                    <DataTemplate DataType="vm:BlockViewModel">
+                                                        <Panel>
+                                                            <TextBox x:Name="BlockText"
+                                                                Classes="block"
+                                                                Classes.h1="{Binding IsHeading1}"
+                                                                Classes.h2="{Binding IsHeading2}"
+                                                                Classes.h3="{Binding IsHeading3}"
+                                                                Classes.done="{Binding IsDone}"
+                                                                Classes.code="{Binding IsCode}"
+                                                                Text="{Binding Content, Mode=TwoWay}"
+                                                                behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}"
+                                                                behaviors:FocusRequest.Selection="{Binding SelectionRequest, Mode=TwoWay}"
+                                                                behaviors:BlockKeyboard.Handler="{Binding}"
+                                                                behaviors:LinkClick.Handler="{Binding}" />
+
+                                                            <!-- "/" menu, shown under the block while the text starts with "/" -->
+                                                                <Popup IsOpen="{Binding IsSlashMenuOpen}"
+                                                                       PlacementTarget="{Binding #BlockText}"
+                                                                       Placement="BottomEdgeAlignedLeft">
+                                                                    <ContentPresenter Content="{Binding SlashMenuPart}">
+                                                                        <ContentPresenter.ContentTemplate>
+                                                                            <DataTemplate DataType="vm:BlockViewModel">
+                                                                                <Border Classes="slashMenu">
+                                                                                    <ScrollViewer MaxHeight="320">
+                                                                                        <ItemsControl ItemsSource="{Binding SlashItems}">
+                                                                                            <ItemsControl.ItemTemplate>
+                                                                                                <DataTemplate DataType="vm:SlashItemViewModel">
+                                                                                                    <Button Classes="slashItem"
+                                                                                                            Classes.highlighted="{Binding IsHighlighted}"
+                                                                                                            Command="{Binding ApplyCommand}">
+                                                                                                        <StackPanel>
+                                                                                                            <TextBlock Text="{Binding Label}" />
+                                                                                                            <TextBlock Text="{Binding Description}"
+                                                                                                                       FontSize="12"
+                                                                                                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                                                                        </StackPanel>
+                                                                                                    </Button>
+                                                                                                </DataTemplate>
+                                                                                            </ItemsControl.ItemTemplate>
+                                                                                        </ItemsControl>
+                                                                                    </ScrollViewer>
+                                                                                </Border>
+                                                                            </DataTemplate>
+                                                                        </ContentPresenter.ContentTemplate>
+                                                                    </ContentPresenter>
+                                                                </Popup>
+                                                                <!-- "[[" page picker: pages whose title matches what's typed after it -->
+                                                                <Popup IsOpen="{Binding IsLinkMenuOpen}"
+                                                                       PlacementTarget="{Binding #BlockText}"
+                                                                       Placement="BottomEdgeAlignedLeft">
+                                                                    <ContentPresenter Content="{Binding LinkMenuPart}">
+                                                                        <ContentPresenter.ContentTemplate>
+                                                                            <DataTemplate DataType="vm:BlockViewModel">
+                                                                                <Border Classes="slashMenu">
+                                                                                    <ScrollViewer MaxHeight="320">
+                                                                                        <ItemsControl ItemsSource="{Binding LinkItems}">
+                                                                                            <ItemsControl.ItemTemplate>
+                                                                                                <DataTemplate DataType="vm:LinkItemViewModel">
+                                                                                                    <Button Classes="slashItem"
+                                                                                                            Classes.highlighted="{Binding IsHighlighted}"
+                                                                                                            Command="{Binding ChooseCommand}">
+                                                                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                                                            <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+                                                                                                            <TextBlock Text="{Binding Title}" />
+                                                                                                        </StackPanel>
+                                                                                                    </Button>
+                                                                                                </DataTemplate>
+                                                                                            </ItemsControl.ItemTemplate>
+                                                                                        </ItemsControl>
+                                                                                    </ScrollViewer>
+                                                                                </Border>
+                                                                            </DataTemplate>
+                                                                        </ContentPresenter.ContentTemplate>
+                                                                    </ContentPresenter>
+                                                                </Popup>
+                                                        </Panel>
+                                                    </DataTemplate>
+                                                </ContentControl.ContentTemplate>
+                                            </ContentControl>
 
                                             <!-- Code: language menu in the top right corner -->
-                                            <Button Classes="language" IsVisible="{Binding IsCode}" Content="{Binding LanguageLabel}">
-                                                <Button.Flyout>
-                                                    <Flyout Placement="BottomEdgeAlignedRight">
-                                                        <ScrollViewer MaxHeight="300">
-                                                            <ItemsControl ItemsSource="{Binding LanguageChoices}">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate DataType="vm:LanguageChoiceViewModel">
-                                                                        <Button Classes="slashItem" Focusable="True" Content="{Binding Label}"
-                                                                                Command="{Binding ChooseCommand}" />
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </ScrollViewer>
-                                                    </Flyout>
-                                                </Button.Flyout>
-                                            </Button>
-
-                                            <!-- "/" menu, shown under the block while the text starts with "/" -->
-                                            <Popup IsOpen="{Binding IsSlashMenuOpen}"
-                                                   PlacementTarget="{Binding #BlockText}"
-                                                   Placement="BottomEdgeAlignedLeft">
-                                                <Border Classes="slashMenu">
-                                                    <ScrollViewer MaxHeight="320">
-                                                        <ItemsControl ItemsSource="{Binding SlashItems}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate DataType="vm:SlashItemViewModel">
-                                                                    <Button Classes="slashItem"
-                                                                            Classes.highlighted="{Binding IsHighlighted}"
-                                                                            Command="{Binding ApplyCommand}">
-                                                                        <StackPanel>
-                                                                            <TextBlock Text="{Binding Label}" />
-                                                                            <TextBlock Text="{Binding Description}"
-                                                                                       FontSize="12"
-                                                                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-                                                                        </StackPanel>
-                                                                    </Button>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </ScrollViewer>
-                                                </Border>
-                                            </Popup>
-                                            <!-- "[[" page picker: pages whose title matches what's typed after it -->
-                                            <Popup IsOpen="{Binding IsLinkMenuOpen}"
-                                                   PlacementTarget="{Binding #BlockText}"
-                                                   Placement="BottomEdgeAlignedLeft">
-                                                <Border Classes="slashMenu">
-                                                    <ScrollViewer MaxHeight="320">
-                                                        <ItemsControl ItemsSource="{Binding LinkItems}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate DataType="vm:LinkItemViewModel">
-                                                                    <Button Classes="slashItem"
-                                                                            Classes.highlighted="{Binding IsHighlighted}"
-                                                                            Command="{Binding ChooseCommand}">
-                                                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                            <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
-                                                                            <TextBlock Text="{Binding Title}" />
-                                                                        </StackPanel>
-                                                                    </Button>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </ScrollViewer>
-                                                </Border>
-                                            </Popup>
+                                                <ContentPresenter Content="{Binding CodePart}">
+                                                    <ContentPresenter.ContentTemplate>
+                                                        <DataTemplate DataType="vm:BlockViewModel">
+                                                            <Button Classes="language" IsVisible="{Binding IsCode}" Content="{Binding LanguageLabel}">
+                                                                <Button.Flyout>
+                                                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                                                        <ScrollViewer MaxHeight="300">
+                                                                            <ItemsControl ItemsSource="{Binding LanguageChoices}">
+                                                                                <ItemsControl.ItemTemplate>
+                                                                                    <DataTemplate DataType="vm:LanguageChoiceViewModel">
+                                                                                        <Button Classes="slashItem" Focusable="True" Content="{Binding Label}"
+                                                                                                Command="{Binding ChooseCommand}" />
+                                                                                    </DataTemplate>
+                                                                                </ItemsControl.ItemTemplate>
+                                                                            </ItemsControl>
+                                                                        </ScrollViewer>
+                                                                    </Flyout>
+                                                                </Button.Flyout>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ContentPresenter.ContentTemplate>
+                                                </ContentPresenter>
                                         </Panel>
                                     </Border>
                                 </Panel>

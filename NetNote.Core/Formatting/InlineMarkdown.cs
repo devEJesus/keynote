@@ -35,6 +35,28 @@ public static class InlineMarkdown
     public static string ToPlainText(string text) =>
         text.Length == 0 ? text : string.Concat(Parse(text).Select(span => span.Text));
 
+    /// <summary>
+    /// Maps a position in the text as shown (<see cref="ToPlainText"/>) to the position in the Markdown.
+    /// The shown text is the Markdown with markers and link URLs left out, so walking both in step finds it.
+    /// </summary>
+    public static int ToMarkdownIndex(string markdown, int shownIndex)
+    {
+        var shown = ToPlainText(markdown);
+        if (shownIndex <= 0)
+            return 0;
+        if (shownIndex >= shown.Length)
+            return markdown.Length;
+
+        var m = 0;
+        for (var s = 0; s < shownIndex && m < markdown.Length; m++)
+        {
+            if (markdown[m] == shown[s])
+                s++;
+        }
+
+        return m;
+    }
+
     /// <summary>True if the text contains any formatting (cheap check before rendering it styled).</summary>
     public static bool HasFormatting(string text)
     {

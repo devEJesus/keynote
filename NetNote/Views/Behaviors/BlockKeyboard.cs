@@ -93,8 +93,6 @@ public static class BlockKeyboard
         if (sender is not TextBox textBox || GetHandler(textBox) is not { } handler)
             return;
 
-        handler.OnFocusLost();
-
         // Lost because it was removed from the screen, not because the user went elsewhere: the list's
         // virtualization can rebuild rows when one changes height (e.g. a line wraps while typing).
         // The item is still there, in a new TextBox: give it the focus back.
@@ -103,6 +101,10 @@ public static class BlockKeyboard
             RowRebuilds++;
             var (start, end) = (textBox.SelectionStart, textBox.SelectionEnd);
             Dispatcher.UIThread.Post(() => handler.RestoreFocus(start, end), DispatcherPriority.Input);
+        }
+        else
+        {
+            handler.OnFocusLost(); // the user went elsewhere
         }
     }
 
