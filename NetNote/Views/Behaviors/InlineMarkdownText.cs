@@ -22,7 +22,30 @@ public static class InlineMarkdownText
 
     static InlineMarkdownText()
     {
-        SourceProperty.Changed.AddClassHandler<TextBlock>((textBlock, _) => Render(textBlock));
+        SourceProperty.Changed.AddClassHandler<TextBlock>((textBlock, _) => RenderIfVisible(textBlock));
+
+        // A hidden overlay (its block is being edited) isn't rendered on every keystroke: only when it shows again
+        Visual.IsVisibleProperty.Changed.AddClassHandler<TextBlock>((textBlock, _) =>
+        {
+            if (textBlock.IsVisible && textBlock.GetValue(IsStaleProperty))
+                RenderIfVisible(textBlock);
+        });
+    }
+
+    // True when the text changed while the TextBlock was hidden
+    private static readonly AttachedProperty<bool> IsStaleProperty =
+        AvaloniaProperty.RegisterAttached<TextBlock, bool>("IsStale", typeof(InlineMarkdownText));
+
+    private static void RenderIfVisible(TextBlock textBlock)
+    {
+        if (!textBlock.IsVisible)
+        {
+            textBlock.SetValue(IsStaleProperty, true);
+            return;
+        }
+
+        textBlock.SetValue(IsStaleProperty, false);
+        Render(textBlock);
     }
 
     private static void Render(TextBlock textBlock)

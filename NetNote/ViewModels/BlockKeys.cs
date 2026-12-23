@@ -55,4 +55,10 @@ public interface IBlockKeyHandler
 
     /// <summary>The TextBox got the keyboard focus.</summary>
     void OnFocused() { }
+
+    /// <summary>
+    /// The focused TextBox was taken off the screen while in use (the virtualized list rebuilt its rows):
+    /// put the focus back, with this caret/selection, in the TextBox that shows the same item now.
+    /// </summary>
+    void RestoreFocus(int selectionStart, int selectionEnd) { }
 }

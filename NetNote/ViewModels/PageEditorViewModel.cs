@@ -43,7 +43,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     /// <summary>The page's tree node: shared with the sidebar, so a rename shows up here too.</summary>
     public PageNodeViewModel Page { get; }
 
-    public ObservableCollection<BlockViewModel> Blocks { get; } = [];
+    public BlockList Blocks { get; } = [];
 
     /// <summary>True when the page has no blocks yet; the view shows a hint.</summary>
     public bool IsEmpty => Blocks.Count == 0;
@@ -243,9 +243,9 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     {
         var pageBlocks = await Task.Run(() => _blocks.GetByPageAsync(Page.Id));
 
-        Blocks.Clear();
-        foreach (var (block, depth) in BlockTree.Flatten(pageBlocks))
-            Blocks.Add(new BlockViewModel(_blocks, this, block) { Depth = depth });
+        // All at once: one notification for the whole page (see BlockList)
+        Blocks.ResetTo(BlockTree.Flatten(pageBlocks)
+            .Select(item => new BlockViewModel(_blocks, this, item.Block) { Depth = item.Depth }));
 
         var backlinks = await Task.Run(() => _pages.GetBacklinksAsync(Page.Id));
         Backlinks.Clear();
@@ -312,29 +312,39 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     /// the same ViewModels are reordered and get their new depth (none are recreated,
     /// so focus, pending saves and undo steps that refer to them keep working).
     /// </summary>
-    private async Task<IReadOnlyList<Block>> SyncOrderAsync()
+    private async Task<IReadOnlyList<BlockPosition>> SyncOrderAsync()
     {
-        var pageBlocks = await Task.Run(() => _blocks.GetByPageAsync(Page.Id));
+        var positions = await Task.Run(() => _blocks.GetPositionsAsync(Page.Id));
         var byId = Blocks.ToDictionary(b => b.Id);
 
-        var target = 0;
-        foreach (var (block, depth) in BlockTree.Flatten(pageBlocks))
+        // The order the list should have; blocks without a ViewModel here (none, normally) are skipped
+        var target = new List<BlockViewModel>(Blocks.Count);
+        foreach (var (position, depth) in BlockTree.Flatten(positions))
         {
-            if (!byId.TryGetValue(block.Id, out var viewModel))
+            if (!byId.TryGetValue(position.Id, out var viewModel))
                 continue;
 
             viewModel.Depth = depth;
-            viewModel.ParentId = block.ParentBlockId;
+            viewModel.ParentId = position.ParentBlockId;
+            target.Add(viewModel);
+        }
 
-            var current = Blocks.IndexOf(viewModel);
-            if (current != target)
-                Blocks.Move(current, target);
-            target++;
+        // Move only what's out of place. Everything before i is already right, so the block that belongs
+        // at i is somewhere after it: a short search, instead of IndexOf over the whole list for every block.
+        for (var i = 0; i < target.Count; i++)
+        {
+            if (Blocks[i] == target[i])
+                continue;
+
+            var j = i + 1;
+            while (Blocks[j] != target[i])
+                j++;
+            Blocks.Move(j, i);
         }
 
         RenumberLists(); // depths changed, which Move alone doesn't report
         UpdateVisibility();
-        return pageBlocks;
+        return positions;
     }
 
     [RelayCommand]
@@ -488,6 +498,9 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     /// <summary>Expands the toggles a block is hidden in (e.g. to show a find match).</summary>
     internal async Task RevealAsync(BlockViewModel block)
     {
+        if (!block.IsHidden)
+            return; // nothing to open
+
         var byId = Blocks.ToDictionary(b => b.Id);
         for (var parentId = block.ParentId; parentId is { } id && byId.TryGetValue(id, out var parent); parentId = parent.ParentId)
         {
@@ -799,6 +812,13 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     /// <summary>Set to scroll a block into view (by index); the view resets it to null.</summary>
     [ObservableProperty] public partial int? ScrollRequest { get; set; }
 
+    internal void ScrollTo(BlockViewModel block)
+    {
+        var index = Blocks.IndexOf(block);
+        if (index >= 0)
+            ScrollRequest = index;
+    }
+
     private bool HasChildren(BlockViewModel block)
     {
         var index = Blocks.IndexOf(block);
@@ -853,7 +873,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     private async Task RearrangeAsync(Func<Task> change, BlockViewModel? focus, int caret)
     {
         EndTyping();
-        var before = Positions(await Task.Run(() => _blocks.GetByPageAsync(Page.Id)));
+        var before = Positions(await Task.Run(() => _blocks.GetPositionsAsync(Page.Id)));
 
         await Task.Run(change);
         var after = Positions(await SyncOrderAsync());
@@ -874,8 +894,8 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         focus?.RequestFocus(caret);
     }
 
-    private static Dictionary<Guid, BlockPosition> Positions(IEnumerable<Block> blocks) =>
-        blocks.ToDictionary(b => b.Id, b => new BlockPosition(b.Id, b.ParentBlockId, b.SortKey));
+    private static Dictionary<Guid, BlockPosition> Positions(IEnumerable<BlockPosition> positions) =>
+        positions.ToDictionary(p => p.Id);
 
     /// <summary>Tab: nest the block under the one above it.</summary>
     [RelayCommand]

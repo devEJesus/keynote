@@ -141,6 +141,31 @@ public sealed class AppUnderTest : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Like <see cref="WaitUntilAsync"/> but checks as often as possible, without fixed pauses,
+    /// so timings measure the app and not the test's waiting.
+    /// </summary>
+    public async Task WaitFastAsync(Func<bool> condition, int timeoutMs = 60000, Func<string>? describe = null)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition())
+                return;
+            if (watch.ElapsedMilliseconds > timeoutMs)
+                throw new TimeoutException($"The UI didn't reach the expected state in time. {describe?.Invoke()}");
+            await Task.Yield(); // lets finished background work post back to the UI thread
+        }
+    }
+
+    /// <summary>A key press with no waiting afterwards (for timings).</summary>
+    public void PressNow(Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        Window.KeyPress(key, modifiers, PhysicalKey.None, null);
+        Window.KeyRelease(key, modifiers, PhysicalKey.None, null);
+    }
+
     /// <summary>Saves pending edits, then reads the page's blocks from the database.</summary>
     public async Task<string[]> SavedContentsAsync()
     {

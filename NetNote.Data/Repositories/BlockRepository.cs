@@ -46,6 +46,22 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
         return blocks.AsList();
     }
 
+    public async Task<IReadOnlyList<BlockPosition>> GetPositionsAsync(Guid pageId, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        var positions = await connection.QueryAsync<BlockPosition>(
+            """
+            SELECT id AS Id, parent_block_id AS ParentBlockId, sort_key AS SortKey
+            FROM blocks
+            WHERE page_id = @PageId AND deleted_at IS NULL
+            ORDER BY sort_key
+            """,
+            new { PageId = pageId, ct }).ConfigureAwait(false);
+
+        return positions.AsList();
+    }
+
     public async Task<IReadOnlySet<string>> GetReferencedFilesAsync(CancellationToken ct = default)
     {
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);

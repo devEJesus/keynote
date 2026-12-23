@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.1" />
+    <PackageReference Include="Dapper" Version="2.1.100" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
@@ -22,6 +23,8 @@
     <Using Include="Xunit" />
     <!-- The same temp-database helper as the other tests -->
     <Compile Include="..\NetNote.Tests\TestDatabase.cs" Link="TestDatabase.cs" />
+    <!-- Shows the PERF lines of PerfTests in the test output -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

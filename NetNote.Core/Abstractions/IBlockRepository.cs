@@ -17,6 +17,12 @@ public interface IBlockRepository
     /// </summary>
     Task<IReadOnlySet<string>> GetReferencedFilesAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Where each non-deleted block of a page sits (parent and sort key), ordered by sort key. Much lighter
+    /// than <see cref="GetByPageAsync"/>: no text or props to read.
+    /// </summary>
+    Task<IReadOnlyList<BlockPosition>> GetPositionsAsync(Guid pageId, CancellationToken ct = default);
+
     /// <summary>A block and everything nested in it, at any depth, including deleted blocks.</summary>
     Task<IReadOnlyList<Block>> GetSubtreeAsync(Guid id, CancellationToken ct = default);
 

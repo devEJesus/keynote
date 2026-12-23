@@ -38,6 +38,10 @@ public static class InlineMarkdown
     /// <summary>True if the text contains any formatting (cheap check before rendering it styled).</summary>
     public static bool HasFormatting(string text)
     {
+        // Most text has no marker characters at all: no need to parse it
+        if (text.AsSpan().IndexOfAny("*_`~[\\") < 0)
+            return false;
+
         var spans = Parse(text);
         return spans.Count != 1 || spans[0].Style != InlineStyle.None || spans[0].Text != text;
     }

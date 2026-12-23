@@ -16,7 +16,7 @@ public partial class SearchViewModel(
     : ViewModelBase, IBlockKeyHandler
 {
     // Short pause after typing before searching, so fast typing doesn't run a query per keystroke
-    private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(100);
 
     private CancellationTokenSource? _pendingSearch;
     private int _highlightedIndex;
@@ -78,7 +78,16 @@ public partial class SearchViewModel(
             return; // typed again
         }
 
-        var results = await Task.Run(() => search.SearchAsync(text, ct: ct));
+        IReadOnlyList<SearchResult> results;
+        try
+        {
+            results = await Task.Run(() => search.SearchAsync(text, ct: ct));
+        }
+        catch (OperationCanceledException)
+        {
+            return; // typed again while this query ran: the newer search replaces it
+        }
+
         if (ct.IsCancellationRequested)
             return; // a newer search is on its way: don't show stale results
 

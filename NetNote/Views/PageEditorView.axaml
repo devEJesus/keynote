@@ -3,6 +3,7 @@
              xmlns:vm="using:NetNote.ViewModels"
              xmlns:behaviors="using:NetNote.Views.Behaviors"
              xmlns:converters="using:NetNote.Views.Converters"
+             xmlns:controls="using:NetNote.Views.Controls"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="740" d:DesignHeight="600"
@@ -388,10 +389,11 @@
                           behaviors:ShiftClickSelect.Handler="{Binding}"
                           behaviors:BlockDragDrop.Handler="{Binding}"
                           behaviors:ScrollRequest.Index="{Binding ScrollRequest, Mode=TwoWay}">
-                <!-- Virtualizing: only blocks visible in the ScrollViewer get controls -->
+                <!-- Virtualizing: only blocks on screen get controls. Our own panel: it remembers each block's height,
+                     so typing far down a long page never makes the page jump (see MeasuredStackPanel) -->
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <VirtualizingStackPanel />
+                        <controls:MeasuredStackPanel />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
 

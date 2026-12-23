@@ -26,6 +26,10 @@ public sealed class BlockService(
     public Task<IReadOnlyList<Block>> GetByPageAsync(Guid pageId, CancellationToken ct = default) =>
         blocks.GetByPageAsync(pageId, ct);
 
+    /// <summary>Where each block of a page sits (parent, order); see IBlockRepository.GetPositionsAsync.</summary>
+    public Task<IReadOnlyList<BlockPosition>> GetPositionsAsync(Guid pageId, CancellationToken ct = default) =>
+        blocks.GetPositionsAsync(pageId, ct);
+
     /// <summary>Adds a block at the end of a page, or at the end of a parent block's children.</summary>
     public async Task<Block> CreateAsync(
         Guid pageId, BlockType type, string? content = null, Guid? parentBlockId = null, CancellationToken ct = default)

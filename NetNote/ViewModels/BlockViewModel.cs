@@ -192,7 +192,14 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     }
 
     /// <summary>Focuses this block's text. Default: caret at the end.</summary>
-    public void RequestFocus(int caret = int.MaxValue) => FocusCaret = caret;
+    public void RequestFocus(int caret = int.MaxValue)
+    {
+        FocusCaret = caret;
+
+        // Only blocks on screen have a TextBox (the list is virtualized): scroll there, and the TextBox
+        // created for it picks up the request through its binding
+        _editor.ScrollTo(this);
+    }
 
     /// <summary>
     /// Sets the text from code (split, merge, undo...) rather than from typing. It's saved like typed text,
@@ -395,6 +402,29 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     }
 
     public void OnFocused() => _editor.OnBlockFocused(this);
+
+    public void RestoreFocus(int selectionStart, int selectionEnd)
+    {
+        // Only while the block is still on the page: a deleted block must not pull the focus back later
+        if (!_editor.Blocks.Contains(this))
+            return;
+
+        // Scrolling there makes sure the block has a row again. Scrolling can make the list rebuild its rows
+        // once more, so a few restores per second at most: a cycle stops instead of running forever.
+        var now = Environment.TickCount64;
+        _restores = now - _firstRestoreAt > 1000 ? 1 : _restores + 1;
+        if (_restores == 1)
+            _firstRestoreAt = now;
+        if (_restores > MaxRestoresPerSecond)
+            return;
+
+        SelectionRequest = new TextSelection(selectionStart, selectionEnd);
+        _editor.ScrollTo(this);
+    }
+
+    private const int MaxRestoresPerSecond = 5;
+    private int _restores;
+    private long _firstRestoreAt;
 
     /// <summary>
     /// Ctrl+V: an image becomes an image block below; Markdown with several blocks (or a heading, list...)

@@ -12,6 +12,8 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory
 {
     private readonly string _connectionString;
 
+    private int _walChecked;
+
     public SqliteConnectionFactory(string databasePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
@@ -30,22 +32,29 @@ public sealed class SqliteConnectionFactory : ISqliteConnectionFactory
         }.ToString();
     }
 
+    // WAL (readers and writers don't block each other; faster writes) is a property of the file:
+    // switching once per app run is enough, instead of a PRAGMA on every connection
+    private async Task EnsureWalAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        if (Interlocked.Exchange(ref _walChecked, 1) == 1)
+            return;
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode = WAL;";
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<SqliteConnection> OpenAsync(CancellationToken ct = default)
     {
         var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(ct);
+        await EnsureWalAsync(connection, ct);
 
-        // Settings applied to every connection:
-        // - WAL: readers and writers don't block each other; faster writes.
-        //   (Stored in the file, so after the first time this is a no-op.)
-        // - synchronous=NORMAL: safe with WAL and much faster than FULL.
-        // - busy_timeout: wait up to 5s instead of failing if the DB is briefly locked.
+        // synchronous=NORMAL: safe with WAL and much faster than FULL (it's per connection).
+        // WAL itself is stored in the file (set once, see EnsureWal); waiting when the database is briefly
+        // locked is done by Microsoft.Data.Sqlite (DefaultTimeout).
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-                              PRAGMA journal_mode = WAL;
-                              PRAGMA synchronous = NORMAL;
-                              PRAGMA busy_timeout = 5000;
-                              """;
+        command.CommandText = "PRAGMA synchronous = NORMAL;";
         await command.ExecuteNonQueryAsync(ct);
 
         // plain_text(content): block text without Markdown markers or link URLs, for the search index

@@ -53,7 +53,31 @@ public partial class FindViewModel(PageEditorViewModel editor) : ViewModelBase, 
     [RelayCommand]
     private Task PreviousAsync() => GoAsync(-1);
 
-    partial void OnQueryChanged(string value) => Update();
+    // Searching and scrolling on every letter is wasted work while typing: wait for a short pause
+    private static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(120);
+    private CancellationTokenSource? _pendingUpdate;
+
+    partial void OnQueryChanged(string value)
+    {
+        _pendingUpdate?.Cancel();
+        _pendingUpdate = new CancellationTokenSource();
+        UpdateLater(_pendingUpdate.Token);
+    }
+
+    // async void: nothing awaits it; errors reach the app's error handler
+    private async void UpdateLater(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TypingPause, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // typed again
+        }
+
+        Update();
+    }
 
     private Match? CurrentMatch => _matches.Count > 0 ? _matches[_current] : null;
 
@@ -72,9 +96,10 @@ public partial class FindViewModel(PageEditorViewModel editor) : ViewModelBase, 
         var matches = new List<Match>();
         foreach (var block in editor.Blocks.Where(b => b.HasText))
         {
-            for (var i = block.Content.IndexOf(query, StringComparison.CurrentCultureIgnoreCase);
+            // Ordinal: far faster than culture-aware matching, and the same for what people search in notes
+            for (var i = block.Content.IndexOf(query, StringComparison.OrdinalIgnoreCase);
                  i >= 0;
-                 i = block.Content.IndexOf(query, i + query.Length, StringComparison.CurrentCultureIgnoreCase))
+                 i = block.Content.IndexOf(query, i + query.Length, StringComparison.OrdinalIgnoreCase))
                 matches.Add(new Match(block, i));
         }
 
