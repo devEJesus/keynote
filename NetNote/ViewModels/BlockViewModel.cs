@@ -776,7 +776,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
             return;
 
         ScheduleSave();
-        if (_settingContent)
+        if (_settingContent || _editor.RedirectTyping(this))
             return;
 
         UpdateSlashMenu();

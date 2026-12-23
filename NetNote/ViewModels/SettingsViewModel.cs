@@ -46,7 +46,14 @@ public partial class SettingsViewModel : ViewModelBase
     // ---------- Export and backups ----------
 
     [RelayCommand]
-    private Task ExportAllAsync() => ExportFlow.RunAsync(_export, _dialogs, pageId: null);
+    private async Task ExportAllAsync()
+    {
+        await SaveOpenPageAsync();
+        await ExportFlow.RunAsync(_export, _dialogs, pageId: null);
+    }
+
+    /// <summary>Saves the open page's pending edits before exporting (set by the main window).</summary>
+    public Func<Task> SaveOpenPageAsync { get; set; } = () => Task.CompletedTask;
 
     /// <summary>A backup on top of the automatic daily one, e.g. before a big reorganisation.</summary>
     [RelayCommand]

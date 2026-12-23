@@ -580,6 +580,8 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
 
     internal void OnBlockFocused(BlockViewModel block)
     {
+        if (_split?.To == block)
+            _split = null; // the keys reach the new block now
         _focusedBlock = block;
         ClearSelection(); // typing in a block ends a block selection
     }
@@ -710,7 +712,10 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private async Task CopySelectedAsync()
     {
-        var ids = SelectedBlocks().Select(b => b.Id).ToHashSet();
+        var selected = SelectedBlocks();
+        await Task.WhenAll(selected.Select(b => b.FlushAsync())); // the last edits may not be saved yet
+
+        var ids = selected.Select(b => b.Id).ToHashSet();
         var saved = await Task.Run(() => _blocks.GetByPageAsync(Page.Id));
         var markdown = Core.Export.MarkdownWriter.WriteBlocks(
             saved.Where(b => ids.Contains(b.Id)).ToList(),
@@ -749,6 +754,41 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
                 }
             }
         }, focus: null, caret: 0));
+    }
+
+    // ---------- Typing during Enter ----------
+    // Enter saves the new block, then moves the caret into it. Keys pressed meanwhile (a fast typist doesn't
+    // wait) still go to the old block. They belong at the start of the new block, so they're moved there.
+
+    private sealed record PendingSplit(BlockViewModel From, string Prefix, BlockViewModel? To = null, int Moved = 0);
+
+    private PendingSplit? _split;
+
+    /// <summary>
+    /// Called when a block's text changes by typing. Returns true if the text was moved to the block that
+    /// Enter just created (the change then counts as typing there, not here).
+    /// </summary>
+    internal bool RedirectTyping(BlockViewModel block)
+    {
+        if (_split is not { } split || split.From != block)
+            return false;
+
+        if (!block.Content.StartsWith(split.Prefix, StringComparison.Ordinal) || block.Content.Length == split.Prefix.Length)
+        {
+            if (block.Content.Length < split.Prefix.Length)
+                _split = null; // the user edits the old block (e.g. Backspace): leave it alone
+            return false;
+        }
+
+        if (split.To is not { } target)
+            return true; // the new block isn't there yet: the text waits in the old block until it is
+
+        var typed = block.Content[split.Prefix.Length..];
+        block.SetContent(split.Prefix);
+        target.SetContent(target.Content.Insert(Math.Min(split.Moved, target.Content.Length), typed));
+        _split = split with { Moved = split.Moved + typed.Length };
+        target.RequestFocus(_split.Moved);
+        return true;
     }
 
     // ---------- Find in page ----------
@@ -929,12 +969,18 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         // Lists continue; after a heading, quote or anything else you write normal text
         var newType = block.IsListItem ? block.Type : BlockType.Paragraph;
 
-        var newBlock = await CreateBelowAsync(block, newType, before[caret..]);
+        // The old block keeps the text before the caret right away. Until the new block has the focus,
+        // anything typed lands in the old block; RedirectTyping moves it to the new one (see there).
         block.SetContent(before[..caret]); // saved by the block's autosave
+        _split = new PendingSplit(block, before[..caret]);
 
+        var newBlock = await CreateBelowAsync(block, newType, before[caret..]);
         var newState = newBlock.CaptureState();
         Blocks.Insert(IndexBelow(block), newBlock);
+
+        _split = _split with { To = newBlock };
         newBlock.RequestFocus(0);
+        RedirectTyping(block); // what was typed while the new block was being saved
 
         Record(
             undo: async () =>

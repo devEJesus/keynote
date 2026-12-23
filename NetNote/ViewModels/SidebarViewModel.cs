@@ -34,6 +34,12 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
 
     public TrashViewModel Trash { get; }
 
+    /// <summary>
+    /// Saves the open page's pending edits (set by the main window). Copying or exporting reads pages from
+    /// the database, where the last half second of typing may not be yet.
+    /// </summary>
+    public Func<Task> SaveOpenPageAsync { get; set; } = () => Task.CompletedTask;
+
     /// <summary>Favorite pages, shown above the tree. Separate nodes from the tree's (no children).</summary>
     public ObservableCollection<PageNodeViewModel> Favorites { get; } = [];
 
@@ -111,6 +117,7 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
     [RelayCommand(CanExecute = nameof(HasPageSelected))]
     private async Task DuplicatePageAsync()
     {
+        await SaveOpenPageAsync();
         var page = await Task.Run(() => _templates.DuplicateAsync(SelectedPage!.Id));
         await ShowNewPageAsync(page);
     }
@@ -118,6 +125,7 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
     [RelayCommand(CanExecute = nameof(HasPageSelected))]
     private async Task SaveAsTemplateAsync()
     {
+        await SaveOpenPageAsync();
         var template = await Task.Run(() => _templates.SaveAsTemplateAsync(SelectedPage!.Id));
         await LoadTemplatesAsync();
         await ShowNewPageAsync(template); // open it: the copy is what gets edited as the template
@@ -237,7 +245,11 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
 
     /// <summary>Exports the selected page and its subpages as Markdown.</summary>
     [RelayCommand(CanExecute = nameof(HasPageSelected))]
-    private Task ExportPageAsync() => ExportFlow.RunAsync(_export, _dialogs, SelectedPage!.Id);
+    private async Task ExportPageAsync()
+    {
+        await SaveOpenPageAsync();
+        await ExportFlow.RunAsync(_export, _dialogs, SelectedPage!.Id);
+    }
 
     // ---------- Move ----------
 

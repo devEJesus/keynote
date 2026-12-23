@@ -46,7 +46,9 @@ public partial class MainViewModel : ViewModelBase
         _clipboard = clipboard;
         _pageHistory = history;
         Sidebar = sidebar;
+        Sidebar.SaveOpenPageAsync = FlushAsync;
         Settings = settings;
+        Settings.SaveOpenPageAsync = FlushAsync;
         Search = new SearchViewModel(search, OpenSearchResultAsync, GetRecentPages);
 
         // React to selection changes in the sidebar

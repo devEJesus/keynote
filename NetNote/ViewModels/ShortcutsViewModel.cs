@@ -70,11 +70,15 @@ public partial class ShortcutsViewModel : ViewModelBase
         ]),
     ];
 
-    [ObservableProperty] public partial bool IsOpen { get; private set; }
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CloseCommand))]
+    public partial bool IsOpen { get; private set; }
 
     [RelayCommand]
     private void Toggle() => IsOpen = !IsOpen;
 
-    [RelayCommand]
+    // Only while open: the window's Esc key binding uses this command, and a key binding whose command
+    // can run takes the key. Always runnable, it would swallow every Esc in the app (menus, find, search).
+    [RelayCommand(CanExecute = nameof(IsOpen))]
     private void Close() => IsOpen = false;
 }
