@@ -58,14 +58,16 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     public IBlockKeyHandler TitleKeys { get; }
 
     private readonly Func<Guid, Task> _openPage;
+    private readonly HistoryService _pageHistory;
 
     /// <summary>For copying and pasting blocks.</summary>
     internal IClipboardService Clipboard { get; }
 
     public PageEditorViewModel(
-        BlockService blocks, PageService pages, IDialogService dialogs, IClipboardService clipboard,
-        PageNodeViewModel page, Func<Guid, Task> openPage)
+        BlockService blocks, PageService pages, HistoryService pageHistory, IDialogService dialogs,
+        IClipboardService clipboard, PageNodeViewModel page, Func<Guid, Task> openPage)
     {
+        _pageHistory = pageHistory;
         Clipboard = clipboard;
         _blocks = blocks;
         _pages = pages;
@@ -250,6 +252,45 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         foreach (var linking in backlinks)
             Backlinks.Add(new BacklinkViewModel(linking, this));
         HasBacklinks = Backlinks.Count > 0;
+    }
+
+    // ---------- Page history ----------
+
+    /// <summary>Earlier versions of the page (the History menu), newest first.</summary>
+    public ObservableCollection<VersionViewModel> Versions { get; } = [];
+
+    [ObservableProperty] public partial bool HasVersions { get; private set; }
+
+    [RelayCommand]
+    private async Task LoadVersionsAsync()
+    {
+        await FlushAsync(); // the latest edits count as the current version
+        var versions = await Task.Run(() => _pageHistory.GetVersionsAsync(Page.Id));
+
+        Versions.Clear();
+        foreach (var version in versions)
+            Versions.Add(new VersionViewModel(version, this));
+        HasVersions = Versions.Count > 0;
+    }
+
+    internal async Task RestoreVersionAsync(Core.Services.PageVersion version)
+    {
+        var when = version.At.ToLocalTime().ToString("MMM d, HH:mm");
+        if (!await Dialogs.ConfirmAsync("Restore version",
+                $"Put this page back the way it was on {when}? The current version stays in the history.", "Restore"))
+            return;
+
+        await FlushAsync();
+        await Task.Run(() => _pageHistory.RestoreAsync(Page.Id, version.At));
+
+        // Undo steps refer to the page as it was before: they don't apply any more
+        _typingBlock = null;
+        _history.Clear();
+
+        var page = await Task.Run(() => _pages.GetByIdAsync(Page.Id));
+        Page.Title = page.Title;
+        Page.Icon = page.Icon;
+        await LoadCommand.ExecuteAsync(null);
     }
 
     // ---------- Links between pages ----------
@@ -1133,4 +1174,14 @@ public partial class BacklinkViewModel(Core.Models.Page page, PageEditorViewMode
 
     [RelayCommand]
     private Task OpenAsync() => editor.OpenPageAsync(page.Id);
+}
+
+/// <summary>An entry of the History menu.</summary>
+public partial class VersionViewModel(Core.Services.PageVersion version, PageEditorViewModel editor) : ViewModelBase
+{
+    public string Label { get; } =
+        $"{version.At.ToLocalTime():MMM d, HH:mm}  ·  {version.Changes} change{(version.Changes == 1 ? "" : "s")}";
+
+    [RelayCommand]
+    private Task RestoreAsync() => editor.RestoreVersionAsync(version);
 }

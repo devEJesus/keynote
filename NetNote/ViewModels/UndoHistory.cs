@@ -40,6 +40,13 @@ public sealed class UndoHistory
             _redo.Clear();
     }
 
+    /// <summary>Forgets everything (e.g. after the page was restored to an older version).</summary>
+    public void Clear()
+    {
+        _undo.Clear();
+        _redo.Clear();
+    }
+
     public Task<bool> UndoAsync() => ReplayAsync(_undo, _redo, action => action.Undo());
 
     public Task<bool> RedoAsync() => ReplayAsync(_redo, _undo, action => action.Redo());

@@ -320,6 +320,33 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
+                <!-- Earlier versions of the page -->
+                <Button Classes="headerAction"
+                        VerticalAlignment="Bottom"
+                        Content="&#x1F552;  History"
+                        Command="{Binding LoadVersionsCommand}">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <StackPanel Width="280" Spacing="2">
+                                <TextBlock Text="Restore an earlier version" FontWeight="SemiBold" Margin="4,0,0,4" />
+                                <TextBlock IsVisible="{Binding !HasVersions}" Margin="4,0" FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           Text="No earlier versions yet. A version is kept for each editing session." />
+                                <ScrollViewer MaxHeight="320">
+                                    <ItemsControl ItemsSource="{Binding Versions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="vm:VersionViewModel">
+                                                <Button Content="{Binding Label}" Command="{Binding RestoreCommand}"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                        Background="Transparent" BorderThickness="0" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <Button Classes="headerAction"
                         VerticalAlignment="Bottom"
                         Command="{Binding Page.ToggleFavoriteCommand}"

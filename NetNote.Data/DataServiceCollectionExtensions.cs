@@ -20,6 +20,7 @@ public static class DataServiceCollectionExtensions
         services.AddSingleton<IPageRepository, PageRepository>();
         services.AddSingleton<IBlockRepository, BlockRepository>();
         services.AddSingleton<ISearchRepository, SearchRepository>();
+        services.AddSingleton<IHistoryRepository, HistoryRepository>();
 
         // Files (images, ...) live in a "files" folder next to the database, backups in "backups"
         var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;

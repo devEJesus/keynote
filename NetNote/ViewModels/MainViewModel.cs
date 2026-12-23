@@ -17,6 +17,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly PageService _pages;
     private readonly IDialogService _dialogs;
     private readonly IClipboardService _clipboard;
+    private readonly HistoryService _pageHistory;
     private readonly NavigationHistory _history = new();
 
     // Most recently opened pages, newest first (shown in Ctrl+K before anything is typed)
@@ -36,12 +37,14 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel(
         SidebarViewModel sidebar, SettingsViewModel settings, BlockService blocks, PageService pages, SearchService search,
-        IDialogService dialogs, IClipboardService clipboard)
+        IDialogService dialogs, IClipboardService clipboard,
+        HistoryService history)
     {
         _blocks = blocks;
         _pages = pages;
         _dialogs = dialogs;
         _clipboard = clipboard;
+        _pageHistory = history;
         Sidebar = sidebar;
         Settings = settings;
         Search = new SearchViewModel(search, OpenSearchResultAsync, GetRecentPages);
@@ -83,7 +86,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         Editor = Sidebar.SelectedPage is { IsPlaceholder: false } page
-            ? new PageEditorViewModel(_blocks, _pages, _dialogs, _clipboard, page, OpenPageAsync)
+            ? new PageEditorViewModel(_blocks, _pages, _pageHistory, _dialogs, _clipboard, page, OpenPageAsync)
             : null;
 
         Editor?.LoadCommand.Execute(null);
