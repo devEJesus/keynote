@@ -46,6 +46,7 @@ public partial class ShortcutsViewModel : ViewModelBase
         [
             new("Ctrl+K", "Search (empty: recent pages)"),
             new("Ctrl+D", "Today's page in the Journal"),
+            new("Ctrl+F", "Find in page (Enter: next, Up: previous, Esc: close)"),
             new("Alt+←  Alt+→", "Back / forward (also the mouse's side buttons)"),
             new("F2", "Rename the page (sidebar)"),
             new("Delete", "Delete the page (sidebar)"),

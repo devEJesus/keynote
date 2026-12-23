@@ -109,6 +109,24 @@
             <Setter Property="BorderThickness" Value="3,0,0,0" />
             <Setter Property="Padding" Value="12,0,0,0" />
         </Style>
+        <Style Selector="Border.blockBody.callout">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,4" />
+        </Style>
+        <!-- Toggle arrow and callout icon: flat buttons in the marker spot -->
+        <Style Selector="Button.marker">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,4,6,0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+        <!-- The block with the current find match -->
+        <Style Selector="Grid.blockRow.findMatch">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+        </Style>
         <Style Selector="Border.blockBody.code">
             <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
             <Setter Property="CornerRadius" Value="4" />
@@ -218,6 +236,7 @@
         </Style>
     </UserControl.Styles>
 
+    <Panel>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <!-- Content column: comfortable reading width, left-aligned like Notion -->
         <StackPanel Margin="48,40,48,120" MaxWidth="760" HorizontalAlignment="Left" Spacing="2">
@@ -271,7 +290,8 @@
                      behaviors:BlockKeyboard.Handler="{Binding TitleKeys}" />
 
             <ItemsControl ItemsSource="{Binding Blocks}"
-                          behaviors:BlockDragDrop.Handler="{Binding}">
+                          behaviors:BlockDragDrop.Handler="{Binding}"
+                          behaviors:ScrollRequest.Index="{Binding ScrollRequest, Mode=TwoWay}">
                 <!-- Virtualizing: only blocks visible in the ScrollViewer get controls -->
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -282,7 +302,9 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:BlockViewModel">
                         <!-- The negative margin puts the handle in the page margin, so the text stays aligned with the title -->
-                        <Grid Classes="blockRow" ColumnDefinitions="24,Auto,*" Margin="-24,0,0,0" Background="Transparent">
+                        <Grid Classes="blockRow" ColumnDefinitions="24,Auto,*" Margin="-24,0,0,0" Background="Transparent"
+                              Classes.findMatch="{Binding IsFindMatch}"
+                              IsVisible="{Binding !IsHidden}">
                             <!-- Drop line while dragging a block (BlockDragDrop marks the container) -->
                             <Border Grid.Column="2" Classes="dropLine" VerticalAlignment="Top" />
                             <Border Grid.Column="2" Classes="dropLine" VerticalAlignment="Bottom" />
@@ -303,6 +325,18 @@
                                           VerticalAlignment="Top"
                                           MinWidth="0"
                                           Margin="0,0,4,0" />
+                                <!-- Toggle: arrow that shows or hides the nested blocks -->
+                                <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsToggle}"
+                                        Command="{Binding ToggleCollapsedCommand}">
+                                    <Panel>
+                                        <TextBlock Text="&#x25B8;" IsVisible="{Binding IsCollapsed}" />
+                                        <TextBlock Text="&#x25BE;" IsVisible="{Binding !IsCollapsed}" />
+                                    </Panel>
+                                </Button>
+                                <!-- Callout: its icon (click for the next one) -->
+                                <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsCallout}"
+                                        Content="{Binding CalloutIcon}" Command="{Binding NextCalloutIconCommand}"
+                                        ToolTip.Tip="Change icon" />
                                 <TextBlock DockPanel.Dock="Left"
                                            Classes="marker"
                                            IsVisible="{Binding IsBulleted}"
@@ -390,6 +424,7 @@
                                     <Border Classes="blockBody"
                                             Classes.quote="{Binding IsQuote}"
                                             Classes.code="{Binding IsCode}"
+                                            Classes.callout="{Binding IsCallout}"
                                             IsVisible="{Binding HasText}">
                                         <Panel>
                                             <TextBox x:Name="BlockText"
@@ -477,5 +512,26 @@
                        Text="Ctrl+/ or F1: keyboard shortcuts" />
         </StackPanel>
     </ScrollViewer>
+
+    <!-- Find in page (Ctrl+F): stays at the top right while the page scrolls -->
+    <Border IsVisible="{Binding Find.IsOpen}"
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,24,0" Padding="6"
+            CornerRadius="6" BorderThickness="1"
+            Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+            BoxShadow="0 4 12 0 #33000000">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBox Width="220" PlaceholderText="Find in page"
+                     Text="{Binding Find.Query, Mode=TwoWay}"
+                     behaviors:FocusRequest.Caret="{Binding Find.FocusCaret, Mode=TwoWay}"
+                     behaviors:BlockKeyboard.Handler="{Binding Find}" />
+            <TextBlock Text="{Binding Find.Status}" VerticalAlignment="Center" MinWidth="70" FontSize="12"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Button Classes="headerAction" Content="&#x2191;" Command="{Binding Find.PreviousCommand}" ToolTip.Tip="Previous (Up)" />
+            <Button Classes="headerAction" Content="&#x2193;" Command="{Binding Find.NextCommand}" ToolTip.Tip="Next (Enter)" />
+            <Button Classes="headerAction" Content="&#x2715;" Command="{Binding Find.CloseCommand}" ToolTip.Tip="Close (Esc)" />
+        </StackPanel>
+    </Border>
+    </Panel>
 
 </UserControl>

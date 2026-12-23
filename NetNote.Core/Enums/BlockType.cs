@@ -15,5 +15,7 @@ public enum BlockType
     Quote,
     Divider,
     Code,
-    Table
+    Table,
+    Callout, // highlighted box with an icon
+    Toggle   // a line whose nested blocks can be collapsed
 }

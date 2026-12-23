@@ -57,6 +57,7 @@ public static class MarkdownWriter
         BlockType.BulletedList => "- ",
         BlockType.NumberedList => $"{number}. ",
         BlockType.Todo => block.Props.Checked == true ? "- [x] " : "- [ ] ",
+        BlockType.Toggle => "- ", // a list item; its nested blocks follow indented under it
         _ => ""
     };
 
@@ -72,6 +73,13 @@ public static class MarkdownWriter
 
             case BlockType.Quote:
                 foreach (var line in Lines(block.Content))
+                    AppendLine(text, indent, line.Length == 0 ? ">" : "> " + line);
+                break;
+
+            case BlockType.Callout: // a quote that starts with the callout's icon
+                var calloutLines = Lines(block.Content);
+                calloutLines[0] = $"{block.Props.Icon} {calloutLines[0]}".TrimEnd();
+                foreach (var line in calloutLines)
                     AppendLine(text, indent, line.Length == 0 ? ">" : "> " + line);
                 break;
 

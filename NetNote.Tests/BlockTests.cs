@@ -278,3 +278,32 @@ public class BlockTests
         Assert.Equal(block, await db.Blocks.RestoreAsync(block.Id));
     }
 }
+
+public class CalloutAndToggleTests
+{
+    [Fact]
+    public async Task Callout_HasDefaultIcon_ThatCanChange()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var page = (await db.Pages.CreateAsync("P", null))!;
+        var callout = await db.Blocks.CreateAsync(page.Id, BlockType.Callout, "Careful");
+
+        Assert.Equal(NetNote.Core.Services.BlockService.DefaultCalloutIcon, callout.Props.Icon);
+        var changed = await db.Blocks.SetCalloutIconAsync(callout.Id, "⚠️");
+        Assert.Equal("⚠️", (await db.Blocks.GetByPageAsync(page.Id)).Single().Props.Icon);
+        Assert.Equal(changed, (await db.Blocks.GetByPageAsync(page.Id)).Single());
+    }
+
+    [Fact]
+    public async Task Toggle_CollapsedIsSaved()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var page = (await db.Pages.CreateAsync("P", null))!;
+        var toggle = await db.Blocks.CreateAsync(page.Id, BlockType.Toggle, "More");
+        Assert.False(toggle.Props.Collapsed);
+
+        await db.Blocks.SetCollapsedAsync(toggle.Id, true);
+
+        Assert.True((await db.Blocks.GetByPageAsync(page.Id)).Single().Props.Collapsed);
+    }
+}

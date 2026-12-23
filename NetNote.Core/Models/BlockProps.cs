@@ -21,6 +21,12 @@ public sealed record BlockProps
     /// <summary>Table: cell texts, row by row. The first row is the header. Every row has the same length.</summary>
     public string[][]? Rows { get; init; }
 
+    /// <summary>Callout: its emoji.</summary>
+    public string? Icon { get; init; }
+
+    /// <summary>Toggle: true while its nested blocks are hidden.</summary>
+    public bool? Collapsed { get; init; }
+
     // Records compare arrays by reference (two identical tables would count as "different"),
     // so equality is written out to compare the cell texts.
     public bool Equals(BlockProps? other) =>
@@ -28,9 +34,11 @@ public sealed record BlockProps
         && Checked == other.Checked
         && Level == other.Level
         && Source == other.Source
+        && Icon == other.Icon
+        && Collapsed == other.Collapsed
         && RowsEqual(Rows, other.Rows);
 
-    public override int GetHashCode() => HashCode.Combine(Checked, Level, Source, Rows?.Length);
+    public override int GetHashCode() => HashCode.Combine(Checked, Level, Source, Icon, Collapsed, Rows?.Length);
 
     private static bool RowsEqual(string[][]? a, string[][]? b)
     {

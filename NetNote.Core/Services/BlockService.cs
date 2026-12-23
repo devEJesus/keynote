@@ -157,6 +157,28 @@ public sealed class BlockService(
         return await UpdatePropsAsync(block, block.Props with { Level = level }, ct);
     }
 
+    /// <summary>Sets a callout's emoji and returns the saved version.</summary>
+    public async Task<Block> SetCalloutIconAsync(Guid id, string icon, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(icon);
+
+        var block = await GetExistingAsync(id, ct);
+        if (block.Type != BlockType.Callout)
+            throw new InvalidOperationException($"Block {id} is not a callout.");
+
+        return await UpdatePropsAsync(block, block.Props with { Icon = icon.Trim() }, ct);
+    }
+
+    /// <summary>Collapses or expands a toggle block and returns the saved version.</summary>
+    public async Task<Block> SetCollapsedAsync(Guid id, bool collapsed, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+        if (block.Type != BlockType.Toggle)
+            throw new InvalidOperationException($"Block {id} is not a toggle.");
+
+        return await UpdatePropsAsync(block, block.Props with { Collapsed = collapsed }, ct);
+    }
+
     /// <summary>
     /// Soft-deletes a block and everything nested in it (all get the same DeletedAt,
     /// which is how <see cref="RestoreAsync"/> knows what was deleted together).
@@ -391,6 +413,8 @@ public sealed class BlockService(
 
     // ---------- Helpers ----------
 
+    public const string DefaultCalloutIcon = "\U0001F4A1"; // light bulb
+
     private const int MinHeadingLevel = 1;
     private const int MaxHeadingLevel = 3;
 
@@ -404,6 +428,8 @@ public sealed class BlockService(
         BlockType.Todo => new BlockProps { Checked = props?.Checked ?? false },
         BlockType.Image => new BlockProps { Source = props?.Source },
         BlockType.Table => new BlockProps { Rows = props?.Rows ?? NewTable(rows: 3, columns: 3) },
+        BlockType.Callout => new BlockProps { Icon = props?.Icon ?? DefaultCalloutIcon },
+        BlockType.Toggle => new BlockProps { Collapsed = props?.Collapsed ?? false },
         _ => BlockProps.Empty
     };
 

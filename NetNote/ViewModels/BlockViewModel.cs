@@ -55,7 +55,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     [NotifyPropertyChangedFor(nameof(IsHeading1), nameof(IsHeading2), nameof(IsHeading3))]
     [NotifyPropertyChangedFor(nameof(IsBulleted), nameof(IsNumbered), nameof(IsQuote), nameof(IsCode))]
     [NotifyPropertyChangedFor(nameof(IsDivider), nameof(HasText), nameof(IsListItem), nameof(HasImage))]
-    [NotifyPropertyChangedFor(nameof(IsTable), nameof(ShowsFormatted))]
+    [NotifyPropertyChangedFor(nameof(IsTable), nameof(ShowsFormatted), nameof(IsCallout), nameof(IsToggle))]
     public partial BlockType Type { get; private set; }
 
     [ObservableProperty]
@@ -74,6 +74,20 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     public bool IsCode => Type == BlockType.Code;
     public bool IsDivider => Type == BlockType.Divider;
     public bool IsTable => Type == BlockType.Table;
+    public bool IsCallout => Type == BlockType.Callout;
+    public bool IsToggle => Type == BlockType.Toggle;
+
+    /// <summary>Callout: its emoji (click to change).</summary>
+    [ObservableProperty] public partial string? CalloutIcon { get; private set; }
+
+    /// <summary>Toggle: true while its nested blocks are hidden.</summary>
+    [ObservableProperty] public partial bool IsCollapsed { get; private set; }
+
+    /// <summary>True when the block is inside a collapsed toggle; set by the editor.</summary>
+    [ObservableProperty] public partial bool IsHidden { get; set; }
+
+    /// <summary>The current find-in-page match is in this block; the view highlights it.</summary>
+    [ObservableProperty] public partial bool IsFindMatch { get; set; }
 
     /// <summary>False for blocks without their own text (divider, image, table): they get no TextBox.</summary>
     public bool HasText => Type is not (BlockType.Divider or BlockType.Image or BlockType.Table);
@@ -99,6 +113,8 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         BlockType.BulletedList or BlockType.NumberedList => "List",
         BlockType.Quote => "Quote",
         BlockType.Code => "Code",
+        BlockType.Callout => "Callout",
+        BlockType.Toggle => "Toggle",
         _ => "Type '/' for commands"
     };
 
@@ -168,10 +184,11 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
     /// <summary>Everything needed to put a block back the way it was.</summary>
     internal sealed record State(
-        BlockType Type, int HeadingLevel, bool IsChecked, string Content, string[][]? Rows, string? ImagePath);
+        BlockType Type, int HeadingLevel, bool IsChecked, string Content, string[][]? Rows, string? ImagePath,
+        string? CalloutIcon = null, bool IsCollapsed = false);
 
     internal State CaptureState() =>
-        new(Type, HeadingLevel, IsChecked, Content, IsTable ? TableSnapshot() : null, ImagePath);
+        new(Type, HeadingLevel, IsChecked, Content, IsTable ? TableSnapshot() : null, ImagePath, CalloutIcon, IsCollapsed);
 
     /// <summary>Saves and shows a captured state: type first, then the props that type uses, then the text.</summary>
     internal async Task RestoreStateAsync(State state)
@@ -187,6 +204,10 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
                 block = await _blocks.SetCheckedAsync(Id, state.IsChecked);
             if (state.Type == BlockType.Table && state.Rows is { } rows)
                 block = await _blocks.UpdateTableAsync(Id, rows);
+            if (state.Type == BlockType.Callout && state.CalloutIcon is { } icon)
+                block = await _blocks.SetCalloutIconAsync(Id, icon);
+            if (state.Type == BlockType.Toggle)
+                block = await _blocks.SetCollapsedAsync(Id, state.IsCollapsed);
             return block;
         });
 
@@ -203,6 +224,8 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     {
         Type = block.Type;
         HeadingLevel = block.Props.Level ?? 1;
+        CalloutIcon = block.Props.Icon;
+        IsCollapsed = block.Props.Collapsed ?? false;
         IsChecked = block.Props.Checked ?? false;
         ImagePath = block.Props.Source is { } source ? _blocks.GetFilePath(source) : null;
 
@@ -390,6 +413,37 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         await _editor.InsertParagraphAfterAsync(this, focus: !IsTable);
         if (IsTable)
             TableRows[0].Cells[0].FocusCaret = 0; // start typing in the first cell
+    }
+
+    // ---------- Callout, toggle ----------
+
+    private static readonly string[] CalloutIcons = ["\U0001F4A1", "\u26A0\uFE0F", "\u2757", "\u2139\uFE0F", "\u2705", "\U0001F4CC"];
+
+    /// <summary>Clicking a callout's icon: the next one of a few common icons.</summary>
+    [RelayCommand]
+    private async Task NextCalloutIconAsync()
+    {
+        var before = CaptureState();
+        var next = CalloutIcons[(Array.IndexOf(CalloutIcons, CalloutIcon) + 1) % CalloutIcons.Length];
+        Apply(await Task.Run(() => _blocks.SetCalloutIconAsync(Id, next)));
+        _editor.RecordStateChange(this, before, CaptureState());
+    }
+
+    /// <summary>The arrow of a toggle: show or hide what's nested in it.</summary>
+    [RelayCommand]
+    private async Task ToggleCollapsedAsync()
+    {
+        var before = CaptureState();
+        Apply(await Task.Run(() => _blocks.SetCollapsedAsync(Id, !IsCollapsed)));
+        _editor.UpdateVisibility();
+        _editor.RecordStateChange(this, before, CaptureState());
+    }
+
+    // Generated by [ObservableProperty]: undo/redo of a collapse changes it through Apply
+    partial void OnIsCollapsedChanged(bool value)
+    {
+        if (_initialized)
+            _editor.UpdateVisibility();
     }
 
     // ---------- Table ----------

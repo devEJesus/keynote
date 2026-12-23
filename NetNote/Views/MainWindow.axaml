@@ -19,6 +19,7 @@
     <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+K" Command="{Binding Search.OpenCommand}" />
         <KeyBinding Gesture="Ctrl+D" Command="{Binding Sidebar.OpenTodayCommand}" />
+        <KeyBinding Gesture="Ctrl+F" Command="{Binding Editor.Find.OpenCommand, FallbackValue={x:Null}}" />
         <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}" />
         <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}" />
         <KeyBinding Gesture="Ctrl+OemQuestion" Command="{Binding Shortcuts.ToggleCommand}" />

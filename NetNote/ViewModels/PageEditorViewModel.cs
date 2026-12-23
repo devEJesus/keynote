@@ -65,11 +65,13 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         Page = page;
         Title = page.Title;
         TitleKeys = new TitleKeyHandler(this);
+        Find = new FindViewModel(this);
 
         Blocks.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(IsEmpty));
             RenumberLists(); // inserting or removing a block can change list numbers below it
+            UpdateVisibility();
         };
 
         // A rename from the sidebar shows up in the title
@@ -261,6 +263,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         }
 
         RenumberLists(); // depths changed, which Move alone doesn't report
+        UpdateVisibility();
         return pageBlocks;
     }
 
@@ -375,7 +378,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     {
         for (var i = index + step; i >= 0 && i < Blocks.Count; i += step)
         {
-            if (!Blocks[i].HasText)
+            if (!Blocks[i].HasText || Blocks[i].IsHidden)
                 continue;
 
             Blocks[i].RequestFocus(caret);
@@ -388,6 +391,48 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     // ---------- The tree, as seen in the flat list ----------
     // Blocks are shown in document order with a depth; a block's nested blocks are the ones right
     // after it that are deeper than it.
+
+    private static bool IsCollapsedToggle(BlockViewModel block) => block.IsToggle && block.IsCollapsed;
+
+    // Where a block created "below" this one goes in the list: after a collapsed toggle's hidden blocks
+    private int IndexBelow(BlockViewModel block) =>
+        Blocks.IndexOf(block) + (IsCollapsedToggle(block) ? Subtree(block).Count : 1);
+
+    /// <summary>Hides the blocks inside collapsed toggles (and shows the rest).</summary>
+    internal void UpdateVisibility()
+    {
+        int? hiddenBelowDepth = null; // set while inside a collapsed toggle: deeper blocks are hidden
+        foreach (var block in Blocks)
+        {
+            if (hiddenBelowDepth is { } depth && block.Depth > depth)
+            {
+                block.IsHidden = true;
+                continue;
+            }
+
+            block.IsHidden = false;
+            hiddenBelowDepth = IsCollapsedToggle(block) ? block.Depth : null;
+        }
+    }
+
+    /// <summary>Expands the toggles a block is hidden in (e.g. to show a find match).</summary>
+    internal async Task RevealAsync(BlockViewModel block)
+    {
+        var byId = Blocks.ToDictionary(b => b.Id);
+        for (var parentId = block.ParentId; parentId is { } id && byId.TryGetValue(id, out var parent); parentId = parent.ParentId)
+        {
+            if (IsCollapsedToggle(parent))
+                await parent.ToggleCollapsedCommand.ExecuteAsync(null);
+        }
+    }
+
+    // ---------- Find in page ----------
+
+    /// <summary>The Ctrl+F bar.</summary>
+    public FindViewModel Find { get; }
+
+    /// <summary>Set to scroll a block into view (by index); the view resets it to null.</summary>
+    [ObservableProperty] public partial int? ScrollRequest { get; set; }
 
     private bool HasChildren(BlockViewModel block)
     {
@@ -563,7 +608,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
         block.SetContent(before[..caret]); // saved by the block's autosave
 
         var newState = newBlock.CaptureState();
-        Blocks.Insert(Blocks.IndexOf(block) + 1, newBlock);
+        Blocks.Insert(IndexBelow(block), newBlock);
         newBlock.RequestFocus(0);
 
         Record(
@@ -575,7 +620,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
             },
             redo: async () =>
             {
-                await RestoreAsync([newBlock], Blocks.IndexOf(block) + 1, [newState]);
+                await RestoreAsync([newBlock], IndexBelow(block), [newState]);
                 block.SetContent(before[..caret]);
                 newBlock.RequestFocus(0);
             });
@@ -587,7 +632,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     /// </summary>
     private async Task<BlockViewModel> CreateBelowAsync(BlockViewModel block, BlockType type, string content = "")
     {
-        if (HasChildren(block))
+        if (HasChildren(block) && !IsCollapsedToggle(block))
         {
             var child = await Task.Run(() => _blocks.InsertFirstChildAsync(block.Id, type, content));
             return new BlockViewModel(_blocks, this, child) { Depth = block.Depth + 1 };
@@ -631,7 +676,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler
     internal async Task InsertParagraphAfterAsync(BlockViewModel block, bool focus = true)
     {
         var newBlock = await CreateBelowAsync(block, BlockType.Paragraph);
-        Insert(newBlock, Blocks.IndexOf(block) + 1, focus);
+        Insert(newBlock, IndexBelow(block), focus);
     }
 
     // Shows a block that was just created, and records it (undo removes it again)

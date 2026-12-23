@@ -19,6 +19,8 @@ public sealed record SlashCommand(
         new("Numbered list", "List with numbers", "ol number ordered 1.", BlockType.NumberedList),
         new("Quote", "Quoted text", "blockquote cite \"", BlockType.Quote),
         new("Code", "Monospace code snippet", "snippet pre ```", BlockType.Code),
+        new("Callout", "Highlighted note with an icon", "note warning info tip", BlockType.Callout),
+        new("Toggle", "Line that shows or hides what's nested in it", "collapse fold details", BlockType.Toggle),
         new("Divider", "Horizontal line between sections", "hr line separator ---", BlockType.Divider),
         new("Image", "Picture from a file", "picture photo img", BlockType.Image),
         new("Table", "Rows and columns of text", "grid spreadsheet", BlockType.Table)
