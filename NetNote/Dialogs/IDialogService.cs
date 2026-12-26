@@ -18,6 +18,9 @@ public interface IDialogService
     /// <summary>Lets the user pick a file of one kind (e.g. "*.zip"). Returns its local path, or null if cancelled.</summary>
     Task<string?> PickFileAsync(string title, string kindName, string pattern);
 
+    /// <summary>Asks where to save a file. Returns the chosen local path, or null if cancelled.</summary>
+    Task<string?> PickSaveFileAsync(string title, string suggestedName, string kindName, string pattern);
+
     /// <summary>Lets the user pick a folder. Returns its local path, or null if cancelled.</summary>
     Task<string?> PickFolderAsync(string title);
 

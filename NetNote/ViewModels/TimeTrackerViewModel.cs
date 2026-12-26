@@ -11,7 +11,7 @@ namespace NetNote.ViewModels;
 /// The time tracker, shared by the whole window: the running timer (shown in the sidebar, ticking every
 /// second), start/stop for a page, and the weekly report.
 /// </summary>
-public partial class TimeTrackerViewModel(TimeService time, IClock clock) : ViewModelBase
+public partial class TimeTrackerViewModel(TimeService time, IClock clock, NetNote.Dialogs.IDialogService dialogs) : ViewModelBase
 {
     private DateTimeOffset _runningSince;
     private CancellationTokenSource? _ticking;
@@ -132,6 +132,19 @@ public partial class TimeTrackerViewModel(TimeService time, IClock clock) : View
         HasReport = Report.Count > 0;
         WeekTotal = TimeService.Format(pages.Aggregate(TimeSpan.Zero, (sum, p) => sum + p.Time));
         WeekLabel = $"{start.ToString("MMM d", CultureInfo.CurrentCulture)} – {end.AddDays(-1).ToString("MMM d", CultureInfo.CurrentCulture)}";
+    }
+
+    /// <summary>The week shown in the report, as CSV (one line per entry), for spreadsheets or invoices.</summary>
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        var name = $"NetNote time {_weekStart:yyyy-MM-dd}.csv";
+        if (await dialogs.PickSaveFileAsync("Export time as CSV", name, "CSV", "*.csv") is not { } path)
+            return;
+
+        var start = _weekStart;
+        await Task.Run(() => time.SaveCsvAsync(start, start.AddDays(7), path));
+        await dialogs.OpenFolderAsync(Path.GetDirectoryName(path)!);
     }
 
     // Weeks start on Monday, in local time

@@ -386,9 +386,50 @@
                         <Run Text="&#x23F9;  Stop " /><Run Text="{Binding Timer.Elapsed}" />
                     </TextBlock>
                 </Button>
-                <TextBlock VerticalAlignment="Bottom" Margin="4,0,8,3" FontSize="12"
-                           Text="{Binding TimeTotal}"
-                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                <!-- The page's time: its entries (change how long, remove) and logging time by hand -->
+                <Button Classes="headerAction" VerticalAlignment="Bottom"
+                        Content="{Binding TimeButtonText}"
+                        Command="{Binding LoadTimeEntriesCommand}">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <StackPanel Width="340" Spacing="6">
+                                <TextBlock Text="Time on this page and its subpages" FontWeight="SemiBold" />
+                                <TextBlock IsVisible="{Binding !HasTimeEntries}" FontSize="12"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Nothing recorded yet." />
+                                <ScrollViewer MaxHeight="260">
+                                    <ItemsControl ItemsSource="{Binding TimeEntries}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="vm:TimeEntryViewModel">
+                                                <DockPanel Margin="0,2">
+                                                    <Button DockPanel.Dock="Right" Classes="headerAction" Content="&#x2715;"
+                                                            ToolTip.Tip="Remove this entry" Command="{Binding DeleteCommand}" />
+                                                    <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding Duration, Mode=TwoWay}"
+                                                             IsEnabled="{Binding !IsRunning}" ToolTip.Tip="How long (Enter to save)">
+                                                        <TextBox.KeyBindings>
+                                                            <KeyBinding Gesture="Enter" Command="{Binding SaveDurationCommand}" />
+                                                        </TextBox.KeyBindings>
+                                                    </TextBox>
+                                                    <TextBlock Text="{Binding When}" VerticalAlignment="Center" FontSize="12" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <Separator />
+                                <TextBlock Text="Log time (forgot the timer?)" FontSize="12" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBox Width="90" PlaceholderText="1h 30m" Text="{Binding LogDuration, Mode=TwoWay}">
+                                        <TextBox.KeyBindings>
+                                            <KeyBinding Gesture="Enter" Command="{Binding LogTimeCommand}" />
+                                        </TextBox.KeyBindings>
+                                    </TextBox>
+                                    <CalendarDatePicker SelectedDate="{Binding LogDate, Mode=TwoWay}" Width="140" />
+                                    <Button Content="Add" Command="{Binding LogTimeCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
 
                 <!-- Earlier versions of the page -->
                 <Button Classes="headerAction"

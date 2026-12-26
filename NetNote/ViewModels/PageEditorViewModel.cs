@@ -141,7 +141,58 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     public bool IsTimerHere => Timer.RunningPageId == Page.Id;
 
     /// <summary>"Total 3h 20m": time on this page and its subpages; empty when there's none.</summary>
-    [ObservableProperty] public partial string TimeTotal { get; private set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TimeButtonText))]
+    public partial string TimeTotal { get; private set; } = "";
+
+    /// <summary>The button that opens the page's time entries: its total, or "Log time" before there is any.</summary>
+    public string TimeButtonText => TimeTotal.Length > 0 ? TimeTotal : "Log time";
+
+    public ObservableCollection<TimeEntryViewModel> TimeEntries { get; } = [];
+
+    [ObservableProperty] public partial bool HasTimeEntries { get; private set; }
+
+    /// <summary>"Log time": how long ("1h 30m", "45m"...) and which day.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(LogTimeCommand))]
+    public partial string LogDuration { get; set; } = "";
+
+    [ObservableProperty] public partial DateTime? LogDate { get; set; } = DateTime.Today;
+
+    [RelayCommand]
+    private async Task LoadTimeEntriesAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var entries = await Task.Run(() => _time.GetEntriesAsync(Page.Id));
+        TimeEntries.Clear();
+        foreach (var entry in entries)
+            TimeEntries.Add(new TimeEntryViewModel(entry, _time, now, TimeEntriesChangedAsync));
+        HasTimeEntries = TimeEntries.Count > 0;
+    }
+
+    private bool CanLogTime => TimeService.ParseDuration(LogDuration) is not null;
+
+    /// <summary>
+    /// Adds time worked without the timer. Today: it ends now. Another day: from 09:00 (only the length matters
+    /// for totals and reports).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanLogTime))]
+    private async Task LogTimeAsync()
+    {
+        var duration = TimeService.ParseDuration(LogDuration)!.Value;
+        var day = LogDate?.Date ?? DateTime.Today;
+        var end = day == DateTime.Today ? DateTimeOffset.Now : new DateTimeOffset(day.AddHours(9)) + duration;
+        await Task.Run(() => _time.AddEntryAsync(Page.Id, end - duration, end));
+
+        LogDuration = "";
+        await TimeEntriesChangedAsync();
+    }
+
+    private async Task TimeEntriesChangedAsync()
+    {
+        await LoadTimeEntriesAsync();
+        await LoadTimeAsync();
+    }
 
     // Total of the finished entries; the running one (if it's this page's) is added live
     private TimeSpan _finishedTime;

@@ -47,6 +47,22 @@ public sealed class DialogService : IDialogService
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
+    public async Task<string?> PickSaveFileAsync(string title, string suggestedName, string kindName, string pattern)
+    {
+        if (MainWindow is not { } owner)
+            return null;
+
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            DefaultExtension = Path.GetExtension(pattern),
+            FileTypeChoices = [new FilePickerFileType(kindName) { Patterns = [pattern] }]
+        });
+
+        return file?.TryGetLocalPath();
+    }
+
     public async Task<string?> PickFolderAsync(string title)
     {
         if (MainWindow is not { } owner)

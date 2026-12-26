@@ -230,6 +230,8 @@
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Timer.WeekTotal}" FontWeight="SemiBold" />
                                     <TextBlock Text="Total" FontWeight="SemiBold" />
                                 </DockPanel>
+                                <Button IsVisible="{Binding Timer.HasReport}" Content="Export this week as CSV..."
+                                        Command="{Binding Timer.ExportCsvCommand}" HorizontalAlignment="Right" />
                             </StackPanel>
                         </Flyout>
                     </Button.Flyout>
