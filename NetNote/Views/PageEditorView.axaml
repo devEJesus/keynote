@@ -347,6 +347,29 @@
         <Style Selector="TextBlock.rowNumber, Border.rowNumberSpace">
             <Setter Property="Width" Value="22" />
         </Style>
+        <!-- A cell the formula being typed uses: outlined in the accent -->
+        <Style Selector="Border.cell.referenced">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Margin" Value="-1,-1,0,0" /> <!-- the same size as a normal cell (that has right and bottom lines) -->
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        </Style>
+
+        <!-- Row numbers and column letters are buttons with a menu; flat, the whole width of their slot -->
+        <Style Selector="Button.tableHandle">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0,1" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.tableHandle:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+        </Style>
         <Style Selector="TextBlock.rowNumber, TextBlock.columnName">
             <Setter Property="Opacity" Value="0" />
             <Setter Property="FontSize" Value="10" />
@@ -740,6 +763,8 @@
                                                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
                                                         <Button Classes="tableAdd" Content="+ Row" Command="{Binding AddTableRowCommand}" />
                                                         <Button Classes="tableAdd" Content="+ Column" Command="{Binding AddTableColumnCommand}" />
+                                                        <Button Classes="tableAdd" Content="Σ Totals" Command="{Binding AddTotalsRowCommand}"
+                                                                ToolTip.Tip="A row at the end that adds up each column with numbers" />
                                                     </StackPanel>
                                                     <!-- Formula bar: the cell being edited, its formula's result, and what formulas can use -->
                                                     <Border DockPanel.Dock="Bottom" Classes="formulaBar" IsVisible="{Binding HasActiveCell}">
@@ -761,15 +786,31 @@
                                                     <!-- Column letters for formulas, over the columns (the row numbers' width is left free first) -->
                                                     <DockPanel>
                                                         <Border DockPanel.Dock="Left" Classes="rowNumberSpace" />
-                                                        <ItemsControl ItemsSource="{Binding TableColumnNames}">
+                                                        <ItemsControl ItemsSource="{Binding TableColumns}">
                                                             <ItemsControl.ItemsPanel>
                                                                 <ItemsPanelTemplate>
                                                                     <UniformGrid Rows="1" />
                                                                 </ItemsPanelTemplate>
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
-                                                                <DataTemplate x:DataType="x:String">
-                                                                    <TextBlock Classes="columnName" Text="{Binding}" />
+                                                                <!-- The column's letter: click for its menu -->
+                                                                <DataTemplate DataType="vm:TableColumnViewModel">
+                                                                    <Button Classes="tableHandle" ToolTip.Tip="Column menu">
+                                                                        <TextBlock Classes="columnName" Text="{Binding Name}" />
+                                                                        <Button.Flyout>
+                                                                            <MenuFlyout>
+                                                                                <MenuItem Header="Sort A → Z" Command="{Binding SortAscendingCommand}" />
+                                                                                <MenuItem Header="Sort Z → A" Command="{Binding SortDescendingCommand}" />
+                                                                                <Separator />
+                                                                                <MenuItem Header="Insert column left" Command="{Binding InsertLeftCommand}" />
+                                                                                <MenuItem Header="Insert column right" Command="{Binding InsertRightCommand}" />
+                                                                                <MenuItem Header="Move left" Command="{Binding MoveLeftCommand}" />
+                                                                                <MenuItem Header="Move right" Command="{Binding MoveRightCommand}" />
+                                                                                <Separator />
+                                                                                <MenuItem Header="Delete column" Command="{Binding DeleteCommand}" />
+                                                                            </MenuFlyout>
+                                                                        </Button.Flyout>
+                                                                    </Button>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
@@ -779,7 +820,20 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate DataType="vm:TableRowViewModel">
                                                                 <DockPanel>
-                                                                    <TextBlock DockPanel.Dock="Left" Classes="rowNumber" Text="{Binding Number}" />
+                                                                    <!-- The row's number: click for its menu -->
+                                                                    <Button DockPanel.Dock="Left" Classes="tableHandle rowHandle" ToolTip.Tip="Row menu">
+                                                                        <TextBlock Classes="rowNumber" Text="{Binding Number}" />
+                                                                        <Button.Flyout>
+                                                                            <MenuFlyout>
+                                                                                <MenuItem Header="Insert row above" Command="{Binding InsertAboveCommand}" />
+                                                                                <MenuItem Header="Insert row below" Command="{Binding InsertBelowCommand}" />
+                                                                                <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
+                                                                                <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
+                                                                                <Separator />
+                                                                                <MenuItem Header="Delete row" Command="{Binding DeleteCommand}" />
+                                                                            </MenuFlyout>
+                                                                        </Button.Flyout>
+                                                                    </Button>
                                                                     <ItemsControl ItemsSource="{Binding Cells}">
                                                                         <!-- One row: cells share the width equally -->
                                                                         <ItemsControl.ItemsPanel>
@@ -789,7 +843,7 @@
                                                                         </ItemsControl.ItemsPanel>
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate DataType="vm:TableCellViewModel">
-                                                                                <Border Classes="cell">
+                                                                                <Border Classes="cell" Classes.referenced="{Binding IsReferenced}">
                                                                                 <Panel>
                                                                                     <TextBox x:Name="CellText" Classes="cell"
                                                                                              Classes.formula="{Binding IsFormula}"
@@ -797,6 +851,7 @@
                                                                                              Text="{Binding Text, Mode=TwoWay}"
                                                                                              behaviors:CellFocus.Report="True"
                                                                                              behaviors:CellKeyboard.IsEnabled="True"
+                                                                                             behaviors:CellPicker.IsEnabled="True"
                                                                                              behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}">
                                                                                         <!-- Replaces the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work) -->
                                                                                         <TextBox.ContextFlyout>

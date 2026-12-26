@@ -383,7 +383,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
         TableRows.Clear();
         foreach (var row in block.Props.Rows ?? [])
-            TableRows.Add(new TableRowViewModel(row.Select(text => new TableCellViewModel(this, text))));
+            TableRows.Add(new TableRowViewModel(this, row.Select(text => new TableCellViewModel(this, text))));
         UpdateTableHeader();
     }
 
@@ -812,12 +812,14 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     /// <summary>Called when a cell's text changes: saves the table shortly after typing stops.</summary>
     internal void OnTableChanged()
     {
+        OutlineReferences(); // the formula being typed may use other cells now
         RecalculateTable(); // a cell other formulas use may have changed
         ScheduleSave();
     }
 
     /// <summary>Column letters for formulas (A, B, C...), shown above the table.</summary>
-    public ObservableCollection<string> TableColumnNames { get; } = [];
+    /// <summary>The columns over the table (A, B, C...), each with its menu.</summary>
+    public ObservableCollection<TableColumnViewModel> TableColumns { get; } = [];
 
     // ---------- Formula bar: the cell being edited ----------
 
@@ -844,6 +846,19 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
             ActiveCell = cell;
         else if (ActiveCell == cell)
             ActiveCell = null;
+        OutlineReferences();
+    }
+
+    internal string NameOf(TableCellViewModel cell) =>
+        TryFind(cell) is var (row, column) ? FormulaEngine.ColumnName(column) + (row + 1) : "";
+
+    // The cells the formula being edited uses get an outline (none when no formula is edited)
+    private void OutlineReferences()
+    {
+        var ranges = ActiveCell is { IsFormula: true } active ? FormulaEngine.ReferencedRanges(active.Text) : [];
+        for (var r = 0; r < TableRows.Count; r++)
+            for (var c = 0; c < TableRows[r].Cells.Count; c++)
+                TableRows[r].Cells[c].IsReferenced = ranges.Any(x => r >= x.Row1 && r <= x.Row2 && c >= x.Column1 && c <= x.Column2);
     }
 
     // Works out every formula of the table again (a table has at most 100 x 20 cells: always quick)
@@ -857,23 +872,22 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
                 TableRows[r].Cells[c].Display = shown[r][c];
         }
 
-        if (TableColumnNames.Count != ColumnCount)
-        {
-            TableColumnNames.Clear();
-            for (var c = 0; c < ColumnCount; c++)
-                TableColumnNames.Add(FormulaEngine.ColumnName(c));
-        }
+        while (TableColumns.Count > ColumnCount)
+            TableColumns.RemoveAt(TableColumns.Count - 1);
+        while (TableColumns.Count < ColumnCount)
+            TableColumns.Add(new TableColumnViewModel(this, TableColumns.Count));
     }
 
     /// <summary>
     /// Sorts the rows below the header by a column, by what the cells show. One undo step. Like in a spreadsheet, formulas keep their cell references.
     /// </summary>
-    internal void SortTable(TableCellViewModel cell, bool ascending)
+    internal void SortTable(TableCellViewModel cell, bool ascending) => SortTableBy(Find(cell).Column, ascending);
+
+    internal void SortTableBy(int column, bool ascending)
     {
         if (TableRows.Count < 3)
             return; // the header and one row: nothing to sort
 
-        var column = Find(cell).Column;
         var before = CaptureState();
 
         // Numbers first (by value), then text (alphabetically); descending is the exact reverse, like Excel
@@ -978,7 +992,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
             foreach (var tableRow in TableRows)
                 tableRow.Cells.Add(new TableCellViewModel(this, ""));
         while (TableRows.Count < Math.Min(row + grid.Length, BlockService.MaxTableRows))
-            TableRows.Add(new TableRowViewModel(Enumerable.Range(0, ColumnCount).Select(_ => new TableCellViewModel(this, ""))));
+            TableRows.Add(new TableRowViewModel(this, Enumerable.Range(0, ColumnCount).Select(_ => new TableCellViewModel(this, ""))));
 
         for (var r = 0; r < grid.Length && row + r < TableRows.Count; r++)
             for (var c = 0; c < grid[r].Length && column + c < ColumnCount; c++)
@@ -1014,62 +1028,153 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         throw new InvalidOperationException("Cell is not in this table.");
     }
 
+    // ---------- Rows and columns: insert, delete, move (each one undo step; formulas follow their cells) ----------
+
     internal void InsertTableRow(TableCellViewModel cell, int offset)
     {
-        if (TableRows.Count >= BlockService.MaxTableRows)
-            return;
-
         var (row, column) = Find(cell);
-        var newRow = new TableRowViewModel(Enumerable.Range(0, ColumnCount).Select(_ => new TableCellViewModel(this, "")));
-        TableRows.Insert(row + offset, newRow);
-        UpdateTableHeader();
-        ScheduleSave();
-
-        newRow.Cells[column].FocusCaret = 0;
+        if (InsertRowAt(row + offset) is { } newRow)
+            newRow.Cells[column].FocusCaret = 0;
     }
 
-    internal void DeleteTableRow(TableCellViewModel cell)
+    internal TableRowViewModel? InsertRowAt(int index)
+    {
+        if (TableRows.Count >= BlockService.MaxTableRows)
+            return null;
+
+        var before = CaptureState();
+        var newRow = new TableRowViewModel(this, Enumerable.Range(0, ColumnCount).Select(_ => new TableCellViewModel(this, "")));
+        TableRows.Insert(index, newRow);
+        RemapFormulas(r => r >= index ? r + 1 : r, c => c);
+        TableStructureChanged(before);
+        return newRow;
+    }
+
+    internal void DeleteTableRow(TableCellViewModel cell) => DeleteRowAt(Find(cell).Row);
+
+    internal void DeleteRowAt(int index)
     {
         if (TableRows.Count <= 1)
             return; // a table keeps at least one row; remove the whole table with its x button
 
-        TableRows.RemoveAt(Find(cell).Row);
-        UpdateTableHeader();
-        ScheduleSave();
+        var before = CaptureState();
+        TableRows.RemoveAt(index);
+        RemapFormulas(r => r == index ? null : r > index ? r - 1 : r, c => c);
+        TableStructureChanged(before);
+    }
+
+    internal void MoveRow(int index, int by)
+    {
+        var to = index + by;
+        if (to < 0 || to >= TableRows.Count || by == 0)
+            return;
+
+        var before = CaptureState();
+        TableRows.Move(index, to);
+        RemapFormulas(r => r == index ? to : r == to ? index : r, c => c);
+        TableStructureChanged(before);
     }
 
     internal void InsertTableColumn(TableCellViewModel cell, int offset)
     {
-        if (ColumnCount >= BlockService.MaxTableColumns)
-            return;
-
         var (row, column) = Find(cell);
-        foreach (var tableRow in TableRows)
-            tableRow.Cells.Insert(column + offset, new TableCellViewModel(this, ""));
-        UpdateTableHeader();
-        ScheduleSave();
-
-        TableRows[row].Cells[column + offset].FocusCaret = 0;
+        if (InsertColumnAt(column + offset))
+            TableRows[row].Cells[column + offset].FocusCaret = 0;
     }
 
-    internal void DeleteTableColumn(TableCellViewModel cell)
+    internal bool InsertColumnAt(int index)
+    {
+        if (ColumnCount >= BlockService.MaxTableColumns)
+            return false;
+
+        var before = CaptureState();
+        foreach (var tableRow in TableRows)
+            tableRow.Cells.Insert(index, new TableCellViewModel(this, ""));
+        RemapFormulas(r => r, c => c >= index ? c + 1 : c);
+        TableStructureChanged(before);
+        return true;
+    }
+
+    internal void DeleteTableColumn(TableCellViewModel cell) => DeleteColumnAt(Find(cell).Column);
+
+    internal void DeleteColumnAt(int index)
     {
         if (ColumnCount <= 1)
             return;
 
-        var column = Find(cell).Column;
+        var before = CaptureState();
         foreach (var tableRow in TableRows)
-            tableRow.Cells.RemoveAt(column);
-        RecalculateTable();
+            tableRow.Cells.RemoveAt(index);
+        RemapFormulas(r => r, c => c == index ? null : c > index ? c - 1 : c);
+        TableStructureChanged(before);
+    }
+
+    internal void MoveColumn(int index, int by)
+    {
+        var to = index + by;
+        if (to < 0 || to >= ColumnCount || by == 0)
+            return;
+
+        var before = CaptureState();
+        foreach (var tableRow in TableRows)
+            tableRow.Cells.Move(index, to);
+        RemapFormulas(r => r, c => c == index ? to : c == to ? index : c);
+        TableStructureChanged(before);
+    }
+
+    /// <summary>
+    /// "Totals": a row at the end that adds up each column with numbers (=SUM of the rows above), "Total" in the
+    /// first column. Columns with only text stay empty.
+    /// </summary>
+    [RelayCommand]
+    private void AddTotalsRow()
+    {
+        if (TableRows.Count < 2 || TableRows.Count >= BlockService.MaxTableRows)
+            return;
+
+        var before = CaptureState();
+        var lastDataRow = TableRows.Count; // 1-based number of the last row before the totals
+        var cells = Enumerable.Range(0, ColumnCount).Select(c =>
+        {
+            if (c == 0)
+                return "Total";
+            var hasNumbers = TableRows.Skip(1).Any(r => FormulaEngine.TryValue(r.Cells[c].Display, out _));
+            var letter = FormulaEngine.ColumnName(c);
+            return hasNumbers ? $"=SUM({letter}2:{letter}{lastDataRow})" : "";
+        });
+        TableRows.Add(new TableRowViewModel(this, cells.Select(text => new TableCellViewModel(this, text))));
+        TableStructureChanged(before);
+    }
+
+    // Formulas keep pointing at the same cells after rows or columns moved (see FormulaEngine.RemapReferences)
+    private void RemapFormulas(Func<int, int?> row, Func<int, int?> column)
+    {
+        foreach (var cell in TableRows.SelectMany(r => r.Cells))
+            if (cell.IsFormula)
+                cell.SetTextQuietly(FormulaEngine.RemapReferences(cell.Text, row, column));
+    }
+
+    private void TableStructureChanged(State before)
+    {
+        UpdateTableHeader();
         ScheduleSave();
+        _editor.RecordStateChange(this, before, CaptureState());
     }
 
     // "+ Row" / "+ Column" buttons under the table: add at the end
     [RelayCommand]
-    private void AddTableRow() => InsertTableRow(TableRows[^1].Cells[0], offset: 1);
+    private void AddTableRow()
+    {
+        if (InsertRowAt(TableRows.Count) is { } newRow)
+            newRow.Cells[0].FocusCaret = 0;
+    }
 
     [RelayCommand]
-    private void AddTableColumn() => InsertTableColumn(TableRows[0].Cells[^1], offset: 1);
+    private void AddTableColumn()
+    {
+        if (InsertColumnAt(ColumnCount))
+            TableRows[0].Cells[^1].FocusCaret = 0;
+    }
 
     // After rows or columns changed: header styling, row numbers, column letters and results
     private void UpdateTableHeader()

@@ -17,7 +17,7 @@ namespace NetNote.Core.Formulas;
 /// below, so a table can never run anything. Errors show in the cell instead of a result.
 /// </para>
 /// </summary>
-public static class FormulaEngine
+public static partial class FormulaEngine
 {
     public const string RefError = "#REF!";      // a cell outside the table, or a broken reference
     public const string CycleError = "#CYCLE!";  // cells that depend on each other
@@ -52,6 +52,113 @@ public static class FormulaEngine
     {
         var sheet = new Sheet(rows, today ?? DateOnly.FromDateTime(DateTime.Now));
         return rows.Select((row, r) => row.Select((cell, c) => IsFormula(cell) ? Format(sheet.ValueOf(r, c)) : cell).ToArray()).ToArray();
+    }
+
+    /// <summary>
+    /// Rewrites the cell references of a formula after rows or columns moved: each maps an old index (from 0) to
+    /// its new one, or to null when that row/column was deleted (the reference becomes #REF!, like a spreadsheet).
+    /// Text in quotes and function names are left alone.
+    /// </summary>
+    public static string RemapReferences(string formula, Func<int, int?> row, Func<int, int?> column)
+    {
+        if (!IsFormula(formula))
+            return formula;
+
+        var result = new StringBuilder(formula.Length);
+        var i = 0;
+        while (i < formula.Length)
+        {
+            var ch = formula[i];
+            if (ch == '"')
+            {
+                // A string: copied as is, up to its closing quote ("" inside is a quote)
+                var end = i + 1;
+                while (end < formula.Length && !(formula[end] == '"' && (end + 1 >= formula.Length || formula[end + 1] != '"')))
+                    end += formula[end] == '"' ? 2 : 1;
+                end = Math.Min(end + 1, formula.Length);
+                result.Append(formula, i, end - i);
+                i = end;
+                continue;
+            }
+
+            if (!char.IsAsciiLetterOrDigit(ch))
+            {
+                result.Append(ch);
+                i++;
+                continue;
+            }
+
+            // A word: a cell reference ("B12") unless it's a function name (followed by "(") or something else
+            var start = i;
+            while (i < formula.Length && char.IsAsciiLetterOrDigit(formula[i]))
+                i++;
+            var word = formula[start..i];
+            var next = i;
+            while (next < formula.Length && formula[next] == ' ')
+                next++;
+            var isFunction = next < formula.Length && formula[next] == '(';
+
+            if (isFunction || !TryParseCell(word, out var r, out var c))
+            {
+                result.Append(word);
+                continue;
+            }
+
+            result.Append(row(r) is { } newRow && column(c) is { } newColumn
+                ? ColumnName(newColumn) + (newRow + 1)
+                : RefError);
+        }
+
+        return result.ToString();
+    }
+
+    /// <summary>
+    /// The cells a formula uses, as ranges (a single cell is a range of one), rows and columns from 0. For
+    /// outlining them while the formula is edited. Text in quotes and function names don't count.
+    /// </summary>
+    public static IReadOnlyList<(int Row1, int Column1, int Row2, int Column2)> ReferencedRanges(string formula)
+    {
+        if (!IsFormula(formula))
+            return [];
+
+        // Blank out strings (keeping positions), then find "B2" and "B2:C9" that aren't followed by "("
+        var plain = StringLiteral().Replace(formula, m => new string(' ', m.Length));
+        var ranges = new List<(int, int, int, int)>();
+        foreach (System.Text.RegularExpressions.Match m in CellOrRange().Matches(plain))
+        {
+            if (!TryParseCell(m.Groups[1].Value, out var r1, out var c1))
+                continue;
+            var (r2, c2) = (r1, c1);
+            if (m.Groups[2].Success && !TryParseCell(m.Groups[2].Value, out r2, out c2))
+                continue;
+            ranges.Add((Math.Min(r1, r2), Math.Min(c1, c2), Math.Max(r1, r2), Math.Max(c1, c2)));
+        }
+
+        return ranges;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("\"(?:[^\"]|\"\")*\"?")]
+    private static partial System.Text.RegularExpressions.Regex StringLiteral();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![A-Za-z0-9])([A-Za-z]{1,3}[0-9]+)(?:\s*:\s*([A-Za-z]{1,3}[0-9]+))?(?![A-Za-z0-9]|\s*\()")]
+    private static partial System.Text.RegularExpressions.Regex CellOrRange();
+
+    // "B12" → row 11, column 1 (both from 0); at most three letters, like the formulas themselves
+    private static bool TryParseCell(string word, out int row, out int column)
+    {
+        row = column = -1;
+        var letters = 0;
+        while (letters < word.Length && char.IsAsciiLetter(word[letters]))
+            letters++;
+        if (letters == 0 || letters > 3 || letters == word.Length || !int.TryParse(word[letters..], out var number) || number < 1)
+            return false;
+
+        column = 0;
+        foreach (var c in word[..letters].ToUpperInvariant())
+            column = column * 26 + (c - 'A' + 1);
+        column--;
+        row = number - 1;
+        return true;
     }
 
     /// <summary>Column letters as in a spreadsheet: 0 → "A", 25 → "Z", 26 → "AA".</summary>

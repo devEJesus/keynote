@@ -8,13 +8,36 @@ namespace NetNote.ViewModels;
 /// <summary>Where the keyboard goes from a cell.</summary>
 public enum TableMove { Up, Down, Left, Right, Next, Previous, DownOrNewRow }
 
-/// <summary>One row of a table block.</summary>
-public sealed partial class TableRowViewModel(IEnumerable<TableCellViewModel> cells) : ViewModelBase
+/// <summary>One row of a table block; its number at the left opens its menu.</summary>
+public sealed partial class TableRowViewModel(BlockViewModel owner, IEnumerable<TableCellViewModel> cells) : ViewModelBase
 {
     public ObservableCollection<TableCellViewModel> Cells { get; } = new(cells);
 
     /// <summary>The row's number for formulas (1 = the header row), shown at its left.</summary>
     [ObservableProperty] public partial int Number { get; set; }
+
+    private int Index => Number - 1;
+
+    [RelayCommand] private void InsertAbove() => owner.InsertRowAt(Index);
+    [RelayCommand] private void InsertBelow() => owner.InsertRowAt(Index + 1);
+    [RelayCommand] private void Delete() => owner.DeleteRowAt(Index);
+    [RelayCommand] private void MoveUp() => owner.MoveRow(Index, -1);
+    [RelayCommand] private void MoveDown() => owner.MoveRow(Index, +1);
+}
+
+/// <summary>A column of a table block: its letter over the table opens its menu.</summary>
+public sealed partial class TableColumnViewModel(BlockViewModel owner, int index) : ViewModelBase
+{
+    public int Index { get; } = index;
+    public string Name { get; } = FormulaEngine.ColumnName(index);
+
+    [RelayCommand] private void InsertLeft() => owner.InsertColumnAt(Index);
+    [RelayCommand] private void InsertRight() => owner.InsertColumnAt(Index + 1);
+    [RelayCommand] private void Delete() => owner.DeleteColumnAt(Index);
+    [RelayCommand] private void MoveLeft() => owner.MoveColumn(Index, -1);
+    [RelayCommand] private void MoveRight() => owner.MoveColumn(Index, +1);
+    [RelayCommand] private void SortAscending() => owner.SortTableBy(Index, ascending: true);
+    [RelayCommand] private void SortDescending() => owner.SortTableBy(Index, ascending: false);
 }
 
 /// <summary>
@@ -42,6 +65,29 @@ public partial class TableCellViewModel : ViewModelBase
 
     /// <summary>True for cells in the first row; the view shows them bold.</summary>
     [ObservableProperty] public partial bool IsHeader { get; set; }
+
+    /// <summary>The cell's name in formulas ("C2").</summary>
+    public string Name => _owner.NameOf(this);
+
+    /// <summary>True when the formula being edited uses this cell: the cell gets an outline.</summary>
+    [ObservableProperty] public partial bool IsReferenced { get; set; }
+
+    internal bool IsInSameTable(TableCellViewModel other) => ReferenceEquals(_owner, other._owner);
+
+    /// <summary>
+    /// True when the caret of a formula is where a cell can go: right after "=", "(", ",", ":" or an operator.
+    /// Clicking a cell then inserts its name (see CellPicker).
+    /// </summary>
+    public static bool AcceptsReference(string text, int caret)
+    {
+        if (!FormulaEngine.IsFormula(text) && text != "=")
+            return false;
+
+        var i = Math.Min(caret, text.Length) - 1;
+        while (i >= 0 && text[i] == ' ')
+            i--;
+        return i >= 0 && "=(,:+-*/&<>^".Contains(text[i]);
+    }
 
     /// <summary>True while the cell is being edited: the table's formula bar shows it.</summary>
     [ObservableProperty] public partial bool IsActive { get; set; }

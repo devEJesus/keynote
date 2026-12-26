@@ -32,7 +32,7 @@ public class TableFormulaTests
 
         table.TableRows[1].Cells[0].Text = "5"; // like typing in the cell
         Assert.Equal("15", total.Display);
-        Assert.Equal(["A", "B", "C"], table.TableColumnNames);
+        Assert.Equal(["A", "B", "C"], table.TableColumns.Select(c => c.Name));
         Assert.Equal([1, 2], table.TableRows.Select(r => r.Number));
     }
 
