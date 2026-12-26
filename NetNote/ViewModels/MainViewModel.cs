@@ -46,6 +46,9 @@ public partial class MainViewModel : ViewModelBase
         await OpenSearchResultAsync(new SearchResult(task.Block.PageId, task.Block.Id, task.PageTitle, ""));
     }
 
+    /// <summary>New versions: checked at startup, "Restart to update" when one is ready.</summary>
+    public UpdatesViewModel Updates { get; }
+
     /// <summary>The time tracker: the running timer and the weekly report.</summary>
     public TimeTrackerViewModel Timer { get; }
     private readonly NavigationHistory _history = new();
@@ -70,7 +73,7 @@ public partial class MainViewModel : ViewModelBase
     public MainViewModel(
         SidebarViewModel sidebar, SettingsViewModel settings, BlockService blocks, PageService pages, SearchService search,
         IDialogService dialogs, IClipboardService clipboard,
-        HistoryService history, TimeService time, TimeTrackerViewModel timer, TaskService tasks)
+        HistoryService history, TimeService time, TimeTrackerViewModel timer, TaskService tasks, UpdatesViewModel updates)
     {
         _blocks = blocks;
         _pages = pages;
@@ -79,6 +82,8 @@ public partial class MainViewModel : ViewModelBase
         _pageHistory = history;
         _time = time;
         _tasks = tasks;
+        Updates = updates;
+        Updates.SaveAllAsync = FlushAsync;
         Tasks = new TasksViewModel(tasks, blocks) { OpenTaskAsync = OpenTaskAsync };
         Timer = timer;
         Timer.OpenPageAsync = OpenPageAsync;
@@ -105,6 +110,7 @@ public partial class MainViewModel : ViewModelBase
     {
         await Sidebar.LoadCommand.ExecuteAsync(null);
         await Timer.LoadCommand.ExecuteAsync(null); // a timer left running keeps running
+        _ = Updates.CheckCommand.ExecuteAsync(false); // in the background: the app is usable meanwhile
         if (lastPageId is { } id)
             await Sidebar.RevealAsync(id);
     }

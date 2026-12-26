@@ -61,3 +61,15 @@ public sealed class FakeTheme : IThemeService
 {
     public void Apply(AppTheme theme) { }
 }
+
+/// <summary>Never finds an update (tests don't go online).</summary>
+public sealed class FakeUpdates : NetNote.Updates.IUpdateService
+{
+    public string? NewerVersion { get; set; }
+    public bool Installed { get; private set; }
+
+    public string? CurrentVersion => "0.1.0";
+    public Task<string?> DownloadNewerVersionAsync() => Task.FromResult(NewerVersion);
+    public void InstallAndRestart() => Installed = true;
+    public void InstallOnExit() => Installed = true;
+}

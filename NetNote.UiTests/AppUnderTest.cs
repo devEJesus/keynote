@@ -48,6 +48,8 @@ public sealed class AppUnderTest : IAsyncDisposable
         services.AddSingleton<IThemeService, FakeTheme>();
         services.AddTransient<SettingsViewModel>();
         services.AddSingleton<TimeTrackerViewModel>();
+        services.AddSingleton<NetNote.Updates.IUpdateService, FakeUpdates>();
+        services.AddSingleton<UpdatesViewModel>();
         services.AddTransient<SidebarViewModel>();
         services.AddTransient<MainViewModel>();
         _viewModels = services.BuildServiceProvider();

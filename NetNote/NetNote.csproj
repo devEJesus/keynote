@@ -6,6 +6,10 @@
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <LangVersion>14</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
+        <!-- The .exe's icon in Explorer and the taskbar -->
+        <ApplicationIcon>Assets/netnote.ico</ApplicationIcon>
+        <!-- Overwritten by the release build from the git tag (v0.2.0 -> 0.2.0) -->
+        <Version>0.1.0</Version>
     </PropertyGroup>
 
     <ItemGroup>
@@ -23,6 +27,8 @@
             <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
         </PackageReference>
         <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+        <!-- Installer and automatic updates from GitHub Releases (open source, MIT) -->
+        <PackageReference Include="Velopack" Version="1.2.161" />
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     </ItemGroup>
 

@@ -55,6 +55,8 @@ public partial class App : Application
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddTransient<SettingsViewModel>();
         services.AddSingleton<TimeTrackerViewModel>();
+        services.AddSingleton<NetNote.Updates.IUpdateService, NetNote.Updates.VelopackUpdateService>();
+        services.AddSingleton<UpdatesViewModel>();
         services.AddTransient<SidebarViewModel>();
         services.AddTransient<MainViewModel>();
 
@@ -109,6 +111,7 @@ public partial class App : Application
 
             await mainViewModel.FlushAsync();
             await settings.SaveAsync(updated);
+            mainViewModel.Updates.OnAppClosing(); // a downloaded update installs once the app has closed
         }
         finally
         {

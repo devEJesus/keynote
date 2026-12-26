@@ -3,7 +3,7 @@
         xmlns:vm="using:NetNote.ViewModels"
         x:Class="NetNote.Views.ConfirmDialog"
         x:DataType="vm:ConfirmDialogViewModel"
-        Icon="/Assets/avalonia-logo.ico"
+        Icon="/Assets/netnote.ico"
         Title="{Binding Title}"
         Width="380"
         SizeToContent="Height"
