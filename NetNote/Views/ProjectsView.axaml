@@ -41,13 +41,21 @@
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="56,28,56,120" MaxWidth="860" HorizontalAlignment="Center">
-            <TextBlock Text="Projects" FontSize="36" FontWeight="Bold" Margin="0,48,0,4" />
+            <DockPanel Margin="0,48,0,4">
+                <Button DockPanel.Dock="Right" Classes="accentButton" Command="{Binding NewProjectCommand}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="icon" Text="&#xE710;" FontSize="12" />
+                        <TextBlock Text="New project" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="Projects" FontSize="36" FontWeight="Bold" />
+            </DockPanel>
             <TextBlock Margin="0,0,0,8" FontSize="12" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                       Text="Each project counts the to-dos and time of its page and subpages. Make a page a project from its ⋯ menu." />
+                       Text="Each project counts the to-dos and time of its page and subpages. Any page can become one: right-click it in the sidebar, or use ⋯ at the top right of the page." />
 
             <TextBlock IsVisible="{Binding IsEmpty}" Margin="0,24" TextWrapping="Wrap"
-                       Text="No projects yet. Open a page and choose ⋯ › Make it a project."
+                       Text="No projects yet. Click New project, or right-click a page in the sidebar and choose Make it a project."
                        Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
 
             <ItemsControl ItemsSource="{Binding Groups}">

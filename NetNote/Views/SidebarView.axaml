@@ -140,6 +140,8 @@
                               IsChecked="{Binding SelectedPage.IsFavorite, Mode=OneWay, FallbackValue=False}"
                               Command="{Binding SelectedPage.ToggleFavoriteCommand, FallbackValue={x:Null}}" />
                     <Separator />
+                    <MenuItem Header="Make it a project" Command="{Binding MakeProjectCommand}" />
+                    <Separator />
                     <MenuItem Header="Duplicate" Command="{Binding DuplicatePageCommand}" />
                     <MenuItem Header="Save as template" Command="{Binding SaveAsTemplateCommand}" />
                     <MenuItem Header="Export to Markdown..." Command="{Binding ExportPageCommand}" />

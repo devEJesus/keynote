@@ -58,6 +58,24 @@ public partial class MainViewModel : ViewModelBase
         await Projects.LoadCommand.ExecuteAsync(null);
     }
 
+    /// <summary>Makes a page a project; the open page's strip and the projects view show it.</summary>
+    private async Task MakeProjectAsync(Guid pageId)
+    {
+        await Task.Run(() => _projects.MarkAsync(pageId));
+        if (Editor?.Page.Id == pageId)
+            await Editor.ReloadProjectAsync();
+        if (ShowsProjects)
+            await Projects.LoadCommand.ExecuteAsync(null);
+    }
+
+    // "New project" in the projects view: a new page, already a project, with the cursor in its title
+    private async Task CreateProjectAsync()
+    {
+        await Sidebar.CreatePageCommand.ExecuteAsync(null);
+        if (Sidebar.SelectedPage is { } page)
+            await MakeProjectAsync(page.Id);
+    }
+
     // A project clicked in the projects view: its page
     private async Task OpenProjectAsync(Guid pageId)
     {
@@ -104,7 +122,7 @@ public partial class MainViewModel : ViewModelBase
         UpdatesViewModel updates)
     {
         _projects = projects;
-        Projects = new ProjectsViewModel(projects) { OpenProjectAsync = OpenProjectAsync };
+        Projects = new ProjectsViewModel(projects) { OpenProjectAsync = OpenProjectAsync, CreateProjectAsync = CreateProjectAsync };
         _blocks = blocks;
         _pages = pages;
         _dialogs = dialogs;
@@ -119,6 +137,7 @@ public partial class MainViewModel : ViewModelBase
         Timer.OpenPageAsync = OpenPageAsync;
         Sidebar = sidebar;
         Sidebar.SaveOpenPageAsync = FlushAsync;
+        Sidebar.MakeProjectAsync = MakeProjectAsync;
         Settings = settings;
         Settings.SaveOpenPageAsync = FlushAsync;
         Search = new SearchViewModel(search, OpenSearchResultAsync, GetRecentPages);

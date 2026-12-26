@@ -176,6 +176,9 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         await RefreshProjectAsync();
     }
 
+    /// <summary>Reads the page's project again (it was made one from elsewhere: the sidebar, the projects view).</summary>
+    public Task ReloadProjectAsync() => LoadProjectAsync();
+
     private async Task LoadProjectAsync()
     {
         var project = await Task.Run(() => _projects.GetAsync(Page.Id));

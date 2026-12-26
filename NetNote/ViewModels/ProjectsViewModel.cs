@@ -16,6 +16,12 @@ public partial class ProjectsViewModel(ProjectService projects) : ViewModelBase
     /// <summary>Opens a project's page; set by the main window.</summary>
     public Func<Guid, Task> OpenProjectAsync { get; set; } = _ => Task.CompletedTask;
 
+    /// <summary>Creates a page that is a project and opens it; set by the main window.</summary>
+    public Func<Task> CreateProjectAsync { get; set; } = () => Task.CompletedTask;
+
+    [RelayCommand]
+    private Task NewProjectAsync() => CreateProjectAsync();
+
     public ObservableCollection<ProjectGroupViewModel> Groups { get; } = [];
 
     [ObservableProperty] public partial bool IsEmpty { get; private set; }

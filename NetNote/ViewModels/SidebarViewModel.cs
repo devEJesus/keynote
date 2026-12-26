@@ -40,6 +40,13 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
     /// </summary>
     public Func<Task> SaveOpenPageAsync { get; set; } = () => Task.CompletedTask;
 
+    /// <summary>Makes a page a project (set by the main window, which also updates the open page).</summary>
+    public Func<Guid, Task> MakeProjectAsync { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>The page menu's "Make it a project".</summary>
+    [RelayCommand(CanExecute = nameof(HasPageSelected))]
+    private Task MakeProject() => MakeProjectAsync(SelectedPage!.Id);
+
     /// <summary>Favorite pages, shown above the tree. Separate nodes from the tree's (no children).</summary>
     public ObservableCollection<PageNodeViewModel> Favorites { get; } = [];
 
