@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetNote.Core.Enums;
 using NetNote.Core.Formatting;
+using NetNote.Core.Formulas;
 using NetNote.Core.Import;
 using NetNote.Core.Models;
 using NetNote.Core.Services;
@@ -752,7 +753,64 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     // ---------- Table ----------
 
     /// <summary>Called when a cell's text changes: saves the table shortly after typing stops.</summary>
-    internal void OnTableChanged() => ScheduleSave();
+    internal void OnTableChanged()
+    {
+        RecalculateTable(); // a cell other formulas use may have changed
+        ScheduleSave();
+    }
+
+    /// <summary>Column letters for formulas (A, B, C...), shown above the table.</summary>
+    public ObservableCollection<string> TableColumnNames { get; } = [];
+
+    // Works out every formula of the table again (a table has at most 100 x 20 cells: always quick)
+    private void RecalculateTable()
+    {
+        var shown = FormulaEngine.Evaluate(TableSnapshot());
+        for (var r = 0; r < TableRows.Count; r++)
+        {
+            TableRows[r].Number = r + 1;
+            for (var c = 0; c < TableRows[r].Cells.Count; c++)
+                TableRows[r].Cells[c].Display = shown[r][c];
+        }
+
+        if (TableColumnNames.Count != ColumnCount)
+        {
+            TableColumnNames.Clear();
+            for (var c = 0; c < ColumnCount; c++)
+                TableColumnNames.Add(FormulaEngine.ColumnName(c));
+        }
+    }
+
+    /// <summary>
+    /// Sorts the rows below the header by a column, by what the cells show. One undo step. Like in a spreadsheet, formulas keep their cell references.
+    /// </summary>
+    internal void SortTable(TableCellViewModel cell, bool ascending)
+    {
+        if (TableRows.Count < 3)
+            return; // the header and one row: nothing to sort
+
+        var column = Find(cell).Column;
+        var before = CaptureState();
+
+        // Numbers first (by value), then text (alphabetically); descending is the exact reverse, like Excel
+        var sorted = TableRows.Skip(1)
+            .OrderBy(r => FormulaEngine.TryNumber(r.Cells[column].Display, out _) ? 0 : 1)
+            .ThenBy(r => FormulaEngine.TryNumber(r.Cells[column].Display, out var n) ? n : 0)
+            .ThenBy(r => r.Cells[column].Display, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        if (!ascending)
+            sorted.Reverse();
+
+        var header = TableRows[0];
+        TableRows.Clear();
+        TableRows.Add(header);
+        foreach (var row in sorted)
+            TableRows.Add(row);
+
+        UpdateTableHeader();
+        ScheduleSave();
+        _editor.RecordStateChange(this, before, CaptureState());
+    }
 
     // Bounds checks mirror BlockService's limits, so the UI never builds a table the service refuses
     private int ColumnCount => TableRows.Count > 0 ? TableRows[0].Cells.Count : 0;
@@ -815,6 +873,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         var column = Find(cell).Column;
         foreach (var tableRow in TableRows)
             tableRow.Cells.RemoveAt(column);
+        RecalculateTable();
         ScheduleSave();
     }
 
@@ -825,11 +884,13 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     [RelayCommand]
     private void AddTableColumn() => InsertTableColumn(TableRows[0].Cells[^1], offset: 1);
 
+    // After rows or columns changed: header styling, row numbers, column letters and results
     private void UpdateTableHeader()
     {
         for (var r = 0; r < TableRows.Count; r++)
             foreach (var cell in TableRows[r].Cells)
                 cell.IsHeader = r == 0;
+        RecalculateTable();
     }
 
     private string[][] TableSnapshot() =>

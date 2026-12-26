@@ -1,13 +1,17 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetNote.Core.Formulas;
 
 namespace NetNote.ViewModels;
 
 /// <summary>One row of a table block.</summary>
-public sealed class TableRowViewModel(IEnumerable<TableCellViewModel> cells)
+public sealed partial class TableRowViewModel(IEnumerable<TableCellViewModel> cells) : ViewModelBase
 {
     public ObservableCollection<TableCellViewModel> Cells { get; } = new(cells);
+
+    /// <summary>The row's number for formulas (1 = the header row), shown at its left.</summary>
+    [ObservableProperty] public partial int Number { get; set; }
 }
 
 /// <summary>
@@ -19,7 +23,19 @@ public partial class TableCellViewModel : ViewModelBase
     private readonly BlockViewModel _owner;
     private readonly bool _initialized;
 
-    [ObservableProperty] public partial string Text { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFormula))]
+    public partial string Text { get; set; }
+
+    /// <summary>The text starts with "=": the cell shows <see cref="Display"/> (its result) unless it's being edited.</summary>
+    public bool IsFormula => FormulaEngine.IsFormula(Text);
+
+    /// <summary>What the cell shows when not edited: a formula's result or error, otherwise its text.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsError))]
+    public partial string Display { get; set; } = "";
+
+    public bool IsError => IsFormula && Display.StartsWith('#');
 
     /// <summary>True for cells in the first row; the view shows them bold.</summary>
     [ObservableProperty] public partial bool IsHeader { get; set; }
@@ -46,4 +62,6 @@ public partial class TableCellViewModel : ViewModelBase
     [RelayCommand] private void InsertColumnLeft() => _owner.InsertTableColumn(this, offset: 0);
     [RelayCommand] private void InsertColumnRight() => _owner.InsertTableColumn(this, offset: 1);
     [RelayCommand] private void DeleteColumn() => _owner.DeleteTableColumn(this);
+    [RelayCommand] private void SortAscending() => _owner.SortTable(this, ascending: true);
+    [RelayCommand] private void SortDescending() => _owner.SortTable(this, ascending: false);
 }

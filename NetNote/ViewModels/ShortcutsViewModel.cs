@@ -66,7 +66,9 @@ public partial class ShortcutsViewModel : ViewModelBase
         new("Tables",
         [
             new("Tab", "Next cell"),
-            new("Right-click", "Insert or delete rows and columns"),
+            new("Right-click", "Insert or delete rows and columns, sort by a column"),
+            new("=B2*C2", "Formula: cells by column letter and row number"),
+            new("=SUM(B2:B9)", "Also AVERAGE, MIN, MAX, COUNT, ROUND(x, 2), ABS"),
         ]),
     ];
 

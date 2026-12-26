@@ -19,12 +19,14 @@
                     <SolidColorBrush x:Key="CodeStringBrush" Color="#A31515" />
                     <SolidColorBrush x:Key="CodeCommentBrush" Color="#008000" />
                     <SolidColorBrush x:Key="CodeNumberBrush" Color="#098658" />
+                    <SolidColorBrush x:Key="FormulaErrorBrush" Color="#C42B1C" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="CodeKeywordBrush" Color="#569CD6" />
                     <SolidColorBrush x:Key="CodeStringBrush" Color="#CE9178" />
                     <SolidColorBrush x:Key="CodeCommentBrush" Color="#6A9955" />
                     <SolidColorBrush x:Key="CodeNumberBrush" Color="#B5CEA8" />
+                    <SolidColorBrush x:Key="FormulaErrorBrush" Color="#FF99A4" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -227,6 +229,34 @@
         <Style Selector="TextBox.cell:pointerover /template/ Border#PART_BorderElement, TextBox.cell:focus /template/ Border#PART_BorderElement">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <!-- Formulas: the result shows over the cell; its formula only while editing -->
+        <Style Selector="TextBox.cell.formula:not(:focus)">
+            <Setter Property="Foreground" Value="Transparent" />
+        </Style>
+        <Style Selector="TextBlock.cellResult">
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="TextBlock.cellResult.header">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.cellResult.error">
+            <Setter Property="Foreground" Value="{DynamicResource FormulaErrorBrush}" />
+        </Style>
+        <!-- Row numbers and column letters for formulas: small and faint -->
+        <Style Selector="TextBlock.rowNumber, Border.rowNumberSpace">
+            <Setter Property="Width" Value="22" />
+        </Style>
+        <Style Selector="TextBlock.rowNumber, TextBlock.columnName">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.rowNumber">
+            <Setter Property="Padding" Value="0,7,0,0" />
         </Style>
         <Style Selector="TextBox.cell.header">
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -512,10 +542,29 @@
                                                         <Button Classes="tableAdd" Content="+ Row" Command="{Binding AddTableRowCommand}" />
                                                         <Button Classes="tableAdd" Content="+ Column" Command="{Binding AddTableColumnCommand}" />
                                                     </StackPanel>
+                                                    <StackPanel>
+                                                    <!-- Column letters for formulas, over the columns (the row numbers' width is left free first) -->
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left" Classes="rowNumberSpace" />
+                                                        <ItemsControl ItemsSource="{Binding TableColumnNames}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <UniformGrid Rows="1" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="x:String">
+                                                                    <TextBlock Classes="columnName" Text="{Binding}" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </DockPanel>
                                                     <Border Classes="table">
                                                         <ItemsControl ItemsSource="{Binding TableRows}">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate DataType="vm:TableRowViewModel">
+                                                                <DockPanel>
+                                                                    <TextBlock DockPanel.Dock="Left" Classes="rowNumber" Text="{Binding Number}" />
                                                                     <ItemsControl ItemsSource="{Binding Cells}">
                                                                         <!-- One row: cells share the width equally -->
                                                                         <ItemsControl.ItemsPanel>
@@ -526,7 +575,9 @@
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate DataType="vm:TableCellViewModel">
                                                                                 <Border Classes="cell">
-                                                                                    <TextBox Classes="cell"
+                                                                                <Panel>
+                                                                                    <TextBox x:Name="CellText" Classes="cell"
+                                                                                             Classes.formula="{Binding IsFormula}"
                                                                                              Classes.header="{Binding IsHeader}"
                                                                                              Text="{Binding Text, Mode=TwoWay}"
                                                                                              behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}">
@@ -540,17 +591,36 @@
                                                                                                 <MenuItem Header="Insert column left" Command="{Binding InsertColumnLeftCommand}" />
                                                                                                 <MenuItem Header="Insert column right" Command="{Binding InsertColumnRightCommand}" />
                                                                                                 <MenuItem Header="Delete column" Command="{Binding DeleteColumnCommand}" />
+                                                                                                <Separator />
+                                                                                                <MenuItem Header="Sort ascending (this column)" Command="{Binding SortAscendingCommand}" />
+                                                                                                <MenuItem Header="Sort descending (this column)" Command="{Binding SortDescendingCommand}" />
                                                                                             </MenuFlyout>
                                                                                         </TextBox.ContextFlyout>
                                                                                     </TextBox>
+                                                                                    <!-- A formula's result (or error) while the cell isn't being edited; clicks go through to the TextBox -->
+                                                                                    <TextBlock Classes="cellResult"
+                                                                                               Classes.error="{Binding IsError}"
+                                                                                               Classes.header="{Binding IsHeader}"
+                                                                                               Text="{Binding Display}"
+                                                                                               IsHitTestVisible="False">
+                                                                                        <TextBlock.IsVisible>
+                                                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                                                                <Binding Path="IsFormula" />
+                                                                                                <Binding Path="!IsFocused" ElementName="CellText" />
+                                                                                            </MultiBinding>
+                                                                                        </TextBlock.IsVisible>
+                                                                                    </TextBlock>
+                                                                                    </Panel>
                                                                                 </Border>
                                                                             </DataTemplate>
                                                                         </ItemsControl.ItemTemplate>
                                                                     </ItemsControl>
+                                                                </DockPanel>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                     </Border>
+                                                </StackPanel>
                                                 </DockPanel>
                                             </DataTemplate>
                                         </ContentPresenter.ContentTemplate>

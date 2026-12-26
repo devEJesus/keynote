@@ -21,6 +21,12 @@ public static class MarkdownWriter
         if (pageLink is not null)
             blocks = blocks.Select(b => b with { Content = PageLinks.Rewrite(b.Content, pageLink) }).ToList();
 
+        // An exported page is read elsewhere: tables show their formulas' results. (Copying blocks inside
+        // NetNote uses WriteBlocks, which keeps the formulas so they still work when pasted back.)
+        blocks = blocks.Select(b => b is { Type: BlockType.Table, Props.Rows: { } rows }
+            ? b with { Props = b.Props with { Rows = Formulas.FormulaEngine.Evaluate(rows) } }
+            : b).ToList();
+
         var text = new StringBuilder();
         text.Append("# ").Append(OneLine(title)).Append("\n\n");
 
