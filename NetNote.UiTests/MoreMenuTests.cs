@@ -43,6 +43,6 @@ public class MoreMenuTests
         await app.Main.ShowProjectsCommand.ExecuteAsync(null);
 
         await app.Main.Projects.NewProjectCommand.ExecuteAsync(null);
-        await app.WaitUntilAsync(() => app.Main is { ShowsEditor: true, Editor.IsProject: true });
+        await app.WaitUntilAsync(() => app.Main is { ShowsEditor: true, Editor.Project.Row: not null }); // counted
     }
 }

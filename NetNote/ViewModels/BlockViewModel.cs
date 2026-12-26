@@ -485,6 +485,168 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         return _editor.OnBlockKey(this, key, caret);
     }
 
+    // ---------- Selection toolbar: shown above selected text ----------
+    // Bold, italic, code, strikethrough, and making the selection a link to a page or a web address.
+    // The selected range is kept, so the link fields can take the focus without losing it.
+
+    public enum ToolbarMode { Buttons, LinkPage, LinkUrl }
+
+    private (int Start, int End)? _toolbarSelection;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectionToolbarPart))]
+    public partial bool IsSelectionToolbarOpen { get; set; }
+
+    public BlockViewModel? SelectionToolbarPart => IsSelectionToolbarOpen ? this : null;
+
+    /// <summary>Where the toolbar goes: over the start of the selection.</summary>
+    [ObservableProperty] public partial double SelectionToolbarOffset { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsToolbarButtons), nameof(ShowsLinkPage), nameof(ShowsLinkUrl))]
+    public partial ToolbarMode SelectionToolbarMode { get; private set; }
+
+    public bool ShowsToolbarButtons => SelectionToolbarMode == ToolbarMode.Buttons;
+    public bool ShowsLinkPage => SelectionToolbarMode == ToolbarMode.LinkPage;
+    public bool ShowsLinkUrl => SelectionToolbarMode == ToolbarMode.LinkUrl;
+
+    [ObservableProperty] public partial string ToolbarPageQuery { get; set; } = "";
+    [ObservableProperty] public partial string ToolbarUrl { get; set; } = "";
+    [ObservableProperty] public partial int? ToolbarFieldFocus { get; set; }
+    public ObservableCollection<LinkItemViewModel> ToolbarPages { get; } = [];
+
+    /// <summary>The TextBox's selection changed (null: nothing selected).</summary>
+    public void OnTextSelected((int Start, int End)? selection, double x)
+    {
+        if (SelectionToolbarMode != ToolbarMode.Buttons)
+            return; // typing a link for the kept selection
+
+        if (selection is null || !HasText || IsCode)
+        {
+            CloseSelectionToolbar();
+            return;
+        }
+
+        _toolbarSelection = selection;
+        SelectionToolbarOffset = Math.Max(0, x - 8);
+        IsSelectionToolbarOpen = true;
+    }
+
+    private void CloseSelectionToolbar()
+    {
+        IsSelectionToolbarOpen = false;
+        SelectionToolbarMode = ToolbarMode.Buttons;
+        _toolbarSelection = null;
+        ToolbarPages.Clear();
+    }
+
+    partial void OnIsSelectionToolbarOpenChanged(bool value)
+    {
+        if (!value)
+        {
+            SelectionToolbarMode = ToolbarMode.Buttons; // light-dismissed (a click elsewhere)
+            _toolbarSelection = null;
+        }
+    }
+
+    [RelayCommand]
+    private void FormatSelection(BlockKey key)
+    {
+        if (_toolbarSelection is not var (start, end) || !HasText || IsCode)
+            return;
+        ToggleFormatting(key, new BlockCaret(end, true, false, false, start, end));
+        _toolbarSelection = (SelectionRequest?.Start ?? start, SelectionRequest?.End ?? end);
+    }
+
+    [RelayCommand]
+    private void StartLinkToPage()
+    {
+        SelectionToolbarMode = ToolbarMode.LinkPage;
+        ToolbarPageQuery = "";
+        ToolbarFieldFocus = 0;
+        _ = SearchToolbarPagesAsync("");
+    }
+
+    [RelayCommand]
+    private void StartLinkToUrl()
+    {
+        SelectionToolbarMode = ToolbarMode.LinkUrl;
+        ToolbarUrl = "";
+        ToolbarFieldFocus = 0;
+    }
+
+    partial void OnToolbarPageQueryChanged(string value)
+    {
+        if (SelectionToolbarMode == ToolbarMode.LinkPage)
+            _ = SearchToolbarPagesAsync(value);
+    }
+
+    private async Task SearchToolbarPagesAsync(string query)
+    {
+        var pages = await _editor.FindPagesAsync(query);
+        if (SelectionToolbarMode != ToolbarMode.LinkPage || query != ToolbarPageQuery)
+            return;
+
+        ToolbarPages.Clear();
+        foreach (var page in pages.Where(p => p.Id != _editor.Page.Id).Take(8))
+            ToolbarPages.Add(LinkItemViewModel.ForSelection(page, this));
+    }
+
+    /// <summary>Enter in the page search: the first page found.</summary>
+    [RelayCommand]
+    private void ChooseFirstToolbarPage()
+    {
+        if (ToolbarPages.Count > 0)
+            ToolbarPages[0].ChooseCommand.Execute(null);
+    }
+
+    internal void LinkSelectionTo(string url)
+    {
+        if (_toolbarSelection is not var (start, end) || end > Content.Length)
+        {
+            CloseSelectionToolbar();
+            return;
+        }
+
+        _editor.EndTyping();
+        var before = Content;
+        var label = before[start..end].Replace("[", "").Replace("]", "");
+        var link = $"[{label}]({url})";
+        var after = before[..start] + link + before[end..];
+
+        CloseSelectionToolbar();
+        SetContent(after);
+        RequestFocus(start + link.Length);
+        _editor.RecordTextChange(this, before, after);
+    }
+
+    internal void LinkSelectionToPage(Page page) => LinkSelectionTo(PageLinks.UrlFor(page.Id));
+
+    /// <summary>Enter in the address field: "example.com" becomes https://example.com.</summary>
+    [RelayCommand]
+    private void ApplyToolbarUrl()
+    {
+        var url = ToolbarUrl.Trim();
+        if (url.Length == 0)
+            return;
+        if (!url.Contains("://", StringComparison.Ordinal) && !url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+            url = url.Contains('@') && !url.Contains('/') ? "mailto:" + url : "https://" + url;
+        LinkSelectionTo(url);
+    }
+
+    /// <summary>Esc in a link field: back to the text, with the same selection.</summary>
+    [RelayCommand]
+    private void CancelToolbarLink()
+    {
+        var kept = _toolbarSelection;
+        CloseSelectionToolbar();
+        if (kept is var (start, end))
+        {
+            RequestFocus(end);
+            SelectionRequest = new TextSelection(start, end);
+        }
+    }
+
     // ---------- Inline formatting ----------
 
     private void ToggleFormatting(BlockKey key, BlockCaret caret)
@@ -584,6 +746,10 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
     public void OnFocusLost()
     {
+        // The toolbar's link field took the focus: keep the toolbar (and the kept selection)
+        if (SelectionToolbarMode == ToolbarMode.Buttons)
+            IsSelectionToolbarOpen = false;
+
         if (IsSlashMenuOpen)
             DismissSlashMenu();
         CloseLinkMenu();
@@ -929,6 +1095,20 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         else if (ActiveCell == cell)
             ActiveCell = null;
         OutlineReferences();
+    }
+
+    internal Task<IReadOnlyList<Page>> FindPagesAsync(string query) => _editor.FindPagesAsync(query);
+
+    internal Task<Page?> CreateSubpageAsync(string title) => _editor.CreateSubpageAsync(title);
+
+    /// <summary>A link clicked in a table cell: a page, or a web or mail address.</summary>
+    internal void OpenUrl(string url)
+    {
+        if (PageLinks.TryParse(url, out var pageId))
+            _ = _editor.OpenPageAsync(pageId);
+        else
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                _ = _editor.Dialogs.OpenUrlAsync(uri);
     }
 
     internal string NameOf(TableCellViewModel cell) =>
@@ -1431,6 +1611,16 @@ public partial class LinkItemViewModel : ViewModelBase
         new(label, null, "\uE787", DueDates.Describe(date, today) is var described && described != label ? described : null, null, () =>
         {
             owner.ChooseDate(date);
+            return Task.CompletedTask;
+        });
+
+    public static LinkItemViewModel Custom(string title, string? icon, string? glyph, string? detail, Page? page, Func<Task> choose) =>
+        new(title, icon, glyph, detail, page, choose);
+
+    public static LinkItemViewModel ForSelection(Page page, BlockViewModel owner) =>
+        new(page.Title, page.Icon, page.Icon is null ? "\uE7C3" : null, null, page, () =>
+        {
+            owner.LinkSelectionToPage(page);
             return Task.CompletedTask;
         });
 

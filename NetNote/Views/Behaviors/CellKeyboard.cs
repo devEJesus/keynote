@@ -42,6 +42,15 @@ public static class CellKeyboard
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var plain = e.KeyModifiers == KeyModifiers.None;
 
+        // The "[[" picker under the cell takes the arrows, Enter and Esc while it's open
+        if (plain && cell.OnLinkMenuKey(
+                e.Key switch { Key.Up => TableMove.Up, Key.Down => TableMove.Down, _ => null },
+                enter: e.Key == Key.Enter, escape: e.Key == Key.Escape))
+        {
+            e.Handled = true;
+            return;
+        }
+
         e.Handled = e.Key switch
         {
             Key.Up when plain => cell.Move(TableMove.Up),

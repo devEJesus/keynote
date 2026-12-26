@@ -187,6 +187,13 @@ public sealed class AppUnderTest : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // Let the open page finish loading (it reads the database) before the database goes
+        if (Main.Editor?.LoadCommand.ExecutionTask is { IsCompleted: false } loading)
+        {
+            try { await loading; }
+            catch (Exception) { /* the test's own result matters, not this */ }
+        }
+
         Window.Close();
         await _viewModels.DisposeAsync();
         await Db.DisposeAsync();

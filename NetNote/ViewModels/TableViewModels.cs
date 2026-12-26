@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetNote.Core.Formatting;
 using NetNote.Core.Formulas;
 
 namespace NetNote.ViewModels;
@@ -50,8 +51,11 @@ public partial class TableCellViewModel : ViewModelBase
     private readonly bool _initialized;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFormula))]
+    [NotifyPropertyChangedFor(nameof(IsFormula), nameof(IsFormatted))]
     public partial string Text { get; set; }
+
+    /// <summary>Text with a link or formatting (not a formula): shown formatted while the cell isn't edited.</summary>
+    public bool IsFormatted => !IsFormula && InlineMarkdown.HasFormatting(Text);
 
     /// <summary>The text starts with "=": the cell shows <see cref="Display"/> (its result) unless it's being edited.</summary>
     public bool IsFormula => FormulaEngine.IsFormula(Text);
@@ -107,7 +111,122 @@ public partial class TableCellViewModel : ViewModelBase
     partial void OnTextChanged(string value)
     {
         if (_initialized && !_quiet)
+        {
             _owner.OnTableChanged();
+            UpdateLinkMenu();
+        }
+    }
+
+    // ---------- "[[" in a cell: a page picker under it ----------
+
+    public ObservableCollection<LinkItemViewModel> LinkItems { get; } = [];
+
+    [ObservableProperty] public partial bool IsLinkMenuOpen { get; set; }
+
+    /// <summary>Set to put the caret at this position after a link was inserted (see FocusRequest).</summary>
+    private int _linkStart = -1;
+    private int _linkHighlight;
+    private CancellationTokenSource? _pendingSearch;
+
+    private void UpdateLinkMenu()
+    {
+        var (start, length) = BlockViewModel.OpenLinkStart(Text);
+        if (start < 0 || length != 2) // in cells only "[[" ("@" is common in cell text)
+        {
+            CloseLinkMenu();
+            return;
+        }
+
+        _linkStart = start;
+        _ = SearchAsync(Text[(start + 2)..]);
+    }
+
+    private async Task SearchAsync(string query)
+    {
+        _pendingSearch?.Cancel();
+        var cts = _pendingSearch = new CancellationTokenSource();
+        var pages = await _owner.FindPagesAsync(query);
+        if (cts.IsCancellationRequested || _linkStart < 0)
+            return;
+
+        LinkItems.Clear();
+        foreach (var page in pages.Take(8))
+            LinkItems.Add(LinkItemViewModel.Custom(page.Title, page.Icon, page.Icon is null ? "\uE7C3" : null, null, page,
+                () => { InsertLink(page); return Task.CompletedTask; }));
+        var title = query.Trim();
+        if (title.Length > 0 && !pages.Any(p => string.Equals(p.Title, title, StringComparison.CurrentCultureIgnoreCase)))
+            LinkItems.Add(LinkItemViewModel.Custom($"Create \"{title}\"", null, "\uE710", "New subpage", null, async () =>
+            {
+                if (await _owner.CreateSubpageAsync(title) is { } created)
+                    InsertLink(created);
+            }));
+
+        IsLinkMenuOpen = LinkItems.Count > 0;
+        Highlight(0);
+    }
+
+    private void Highlight(int index)
+    {
+        if (LinkItems.Count == 0)
+            return;
+        _linkHighlight = (index % LinkItems.Count + LinkItems.Count) % LinkItems.Count;
+        for (var i = 0; i < LinkItems.Count; i++)
+            LinkItems[i].IsHighlighted = i == _linkHighlight;
+    }
+
+    private void CloseLinkMenu()
+    {
+        _pendingSearch?.Cancel();
+        _linkStart = -1;
+        IsLinkMenuOpen = false;
+        LinkItems.Clear();
+    }
+
+    private void InsertLink(Core.Models.Page page)
+    {
+        if (_linkStart < 0)
+            return;
+
+        var link = PageLinks.Markdown(page.Title, page.Id);
+        var start = _linkStart;
+        CloseLinkMenu();
+        Text = Text[..start] + link;
+        FocusCaret = Text.Length;
+    }
+
+    /// <summary>Arrows, Enter and Esc while the picker is open. True if the key was used.</summary>
+    public bool OnLinkMenuKey(TableMove? move, bool enter, bool escape)
+    {
+        if (!IsLinkMenuOpen)
+            return false;
+        if (escape)
+            CloseLinkMenu();
+        else if (enter)
+            LinkItems[_linkHighlight].ChooseCommand.Execute(null);
+        else if (move == TableMove.Up)
+            Highlight(_linkHighlight - 1);
+        else if (move == TableMove.Down)
+            Highlight(_linkHighlight + 1);
+        else
+            return false;
+        return true;
+    }
+
+    /// <summary>The cell menu's "Link to page": "[[" at the end of the text, which opens the picker.</summary>
+    [RelayCommand]
+    private void LinkToPage()
+    {
+        Text += "[[";
+        FocusCaret = Text.Length;
+    }
+
+    /// <summary>A click on a link shown in the cell (the text as shown, from 0).</summary>
+    public bool OpenLinkAtShown(int shownIndex)
+    {
+        if (InlineMarkdown.LinkAt(Text, InlineMarkdown.ToMarkdownIndex(Text, shownIndex)) is not { } url)
+            return false;
+        _owner.OpenUrl(url);
+        return true;
     }
 
     private bool _quiet;

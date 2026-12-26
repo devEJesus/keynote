@@ -93,6 +93,28 @@
             <Setter Property="Padding" Value="4,2" />
         </Style>
 
+        <!-- The formatting toolbar over selected text -->
+        <Style Selector="Border.selectionToolbar">
+            <Setter Property="Background" Value="{DynamicResource PopupBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="BoxShadow" Value="0 6 20 0 #26000000" />
+        </Style>
+        <Style Selector="Button.toolbarButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="MinWidth" Value="30" />
+            <Setter Property="Focusable" Value="False" /> <!-- the text keeps its selection -->
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.toolbarButton:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+        </Style>
+
         <!-- "Add block" at the end of the page: hidden until the page is hovered -->
         <Style Selector="Button.addBlock">
             <Setter Property="Background" Value="Transparent" />
@@ -327,17 +349,21 @@
             <Setter Property="BorderThickness" Value="0" />
         </Style>
         <!-- Formulas: the result shows over the cell; its formula only while editing -->
+        <Style Selector="TextBox.cell.formatted:not(:focus)">
+            <Setter Property="Foreground" Value="Transparent" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
         <Style Selector="TextBox.cell.formula:not(:focus)">
             <Setter Property="Foreground" Value="Transparent" />
             <Setter Property="TextWrapping" Value="NoWrap" /> <!-- a long hidden formula mustn't make the row tall -->
         </Style>
-        <Style Selector="TextBlock.cellResult">
+        <Style Selector="TextBlock.cellResult, TextBlock.cellFormatted">
             <Setter Property="Padding" Value="8,5" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
-        <Style Selector="TextBlock.cellResult.header">
+        <Style Selector="TextBlock.cellResult.header, TextBlock.cellFormatted.header">
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBlock.cellResult.error">
@@ -847,6 +873,7 @@
                                                                                 <Panel>
                                                                                     <TextBox x:Name="CellText" Classes="cell"
                                                                                              Classes.formula="{Binding IsFormula}"
+                                                                                             Classes.formatted="{Binding IsFormatted}"
                                                                                              Classes.header="{Binding IsHeader}"
                                                                                              Text="{Binding Text, Mode=TwoWay}"
                                                                                              behaviors:CellFocus.Report="True"
@@ -856,6 +883,8 @@
                                                                                         <!-- Replaces the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work) -->
                                                                                         <TextBox.ContextFlyout>
                                                                                             <MenuFlyout>
+                                                                                                <MenuItem Header="Link to page..." Command="{Binding LinkToPageCommand}" />
+                                                                                                <Separator />
                                                                                                 <MenuItem Header="Insert row above" Command="{Binding InsertRowAboveCommand}" />
                                                                                                 <MenuItem Header="Insert row below" Command="{Binding InsertRowBelowCommand}" />
                                                                                                 <MenuItem Header="Delete row" Command="{Binding DeleteRowCommand}" />
@@ -869,6 +898,39 @@
                                                                                             </MenuFlyout>
                                                                                         </TextBox.ContextFlyout>
                                                                                     </TextBox>
+                                                                                    <!-- Links and formatting, shown formatted while the cell isn't edited; a click on a link opens it -->
+                                                                                    <TextBlock Classes="cellFormatted"
+                                                                                               Classes.header="{Binding IsHeader}"
+                                                                                               IsHitTestVisible="False"
+                                                                                               behaviors:InlineMarkdownText.Source="{Binding Text}">
+                                                                                        <TextBlock.IsVisible>
+                                                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                                                                <Binding Path="IsFormatted" />
+                                                                                                <Binding Path="!IsFocused" ElementName="CellText" />
+                                                                                            </MultiBinding>
+                                                                                        </TextBlock.IsVisible>
+                                                                                    </TextBlock>
+                                                                                    <!-- "[[" typed in the cell: pages to link -->
+                                                                                    <Popup IsOpen="{Binding IsLinkMenuOpen}" PlacementTarget="{Binding #CellText}" Placement="BottomEdgeAlignedLeft">
+                                                                                        <Border Classes="slashMenu">
+                                                                                            <ItemsControl ItemsSource="{Binding LinkItems}">
+                                                                                                <ItemsControl.ItemTemplate>
+                                                                                                    <DataTemplate DataType="vm:LinkItemViewModel">
+                                                                                                        <Button Classes="slashItem" Classes.highlighted="{Binding IsHighlighted}" Command="{Binding ChooseCommand}">
+                                                                                                            <DockPanel>
+                                                                                                                <Panel DockPanel.Dock="Left" Width="18" Margin="0,0,8,0">
+                                                                                                                    <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" HorizontalAlignment="Center" />
+                                                                                                                    <TextBlock Classes="icon" Text="{Binding Glyph}" IsVisible="{Binding HasGlyph}"
+                                                                                                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                                                                                </Panel>
+                                                                                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                                                                            </DockPanel>
+                                                                                                        </Button>
+                                                                                                    </DataTemplate>
+                                                                                                </ItemsControl.ItemTemplate>
+                                                                                            </ItemsControl>
+                                                                                        </Border>
+                                                                                    </Popup>
                                                                                     <!-- A formula's result (or error) while the cell isn't being edited; clicks go through to the TextBox -->
                                                                                     <TextBlock Classes="cellResult"
                                                                                                Classes.error="{Binding IsError}"
@@ -927,6 +989,95 @@
                                                        behaviors:CodeHighlightText.Language="{Binding CodeLanguage}"
                                                        behaviors:CodeHighlightText.Source="{Binding Content}" />
 
+                                            <!-- Formatting toolbar over selected text (outside the editor part: it stays while a link field has the focus) -->
+                                            <ContentControl Content="{Binding SelectionToolbarPart}">
+                                                <ContentControl.ContentTemplate>
+                                                    <DataTemplate DataType="vm:BlockViewModel">
+                                                        <Popup IsOpen="{Binding IsSelectionToolbarOpen, Mode=TwoWay}"
+                                                               PlacementTarget="{Binding $parent[Border]}"
+                                                               Placement="TopEdgeAlignedLeft"
+                                                               HorizontalOffset="{Binding SelectionToolbarOffset}"
+                                                               VerticalOffset="-4"
+                                                               IsLightDismissEnabled="True">
+                                                            <Border Classes="selectionToolbar">
+                                                                <Panel>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="1" IsVisible="{Binding ShowsToolbarButtons}">
+                                                                        <Button Classes="toolbarButton" ToolTip.Tip="Bold (Ctrl+B)" Command="{Binding FormatSelectionCommand}"
+                                                                                CommandParameter="{x:Static vm:BlockKey.Bold}">
+                                                                            <TextBlock Text="B" FontWeight="Bold" />
+                                                                        </Button>
+                                                                        <Button Classes="toolbarButton" ToolTip.Tip="Italic (Ctrl+I)" Command="{Binding FormatSelectionCommand}"
+                                                                                CommandParameter="{x:Static vm:BlockKey.Italic}">
+                                                                            <TextBlock Text="I" FontStyle="Italic" FontFamily="Georgia, serif" />
+                                                                        </Button>
+                                                                        <Button Classes="toolbarButton" ToolTip.Tip="Code (Ctrl+E)" Command="{Binding FormatSelectionCommand}"
+                                                                                CommandParameter="{x:Static vm:BlockKey.InlineCode}">
+                                                                            <TextBlock Classes="icon" Text="&#xE943;" />
+                                                                        </Button>
+                                                                        <Button Classes="toolbarButton" ToolTip.Tip="Strikethrough (Ctrl+Shift+X)" Command="{Binding FormatSelectionCommand}"
+                                                                                CommandParameter="{x:Static vm:BlockKey.Strike}">
+                                                                            <TextBlock Text="S" TextDecorations="Strikethrough" />
+                                                                        </Button>
+                                                                        <Border Width="1" Margin="4,6" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                                                        <Button Classes="toolbarButton" ToolTip.Tip="Link to a page" Command="{Binding StartLinkToPageCommand}">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                                <TextBlock Classes="icon" Text="&#xE7C3;" />
+                                                                                <TextBlock Text="Page" FontSize="12.5" />
+                                                                            </StackPanel>
+                                                                        </Button>
+                                                                        <Button Classes="toolbarButton" ToolTip.Tip="Link to a web address" Command="{Binding StartLinkToUrlCommand}">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                                <TextBlock Classes="icon" Text="&#xE71B;" />
+                                                                                <TextBlock Text="Link" FontSize="12.5" />
+                                                                            </StackPanel>
+                                                                        </Button>
+                                                                    </StackPanel>
+
+                                                                    <!-- Link to a page: search, Enter takes the first -->
+                                                                    <StackPanel Width="280" Spacing="4" IsVisible="{Binding ShowsLinkPage}">
+                                                                        <TextBox Text="{Binding ToolbarPageQuery, Mode=TwoWay}" PlaceholderText="Find a page..."
+                                                                                 behaviors:FocusRequest.Caret="{Binding ToolbarFieldFocus, Mode=TwoWay}">
+                                                                            <TextBox.KeyBindings>
+                                                                                <KeyBinding Gesture="Enter" Command="{Binding ChooseFirstToolbarPageCommand}" />
+                                                                                <KeyBinding Gesture="Escape" Command="{Binding CancelToolbarLinkCommand}" />
+                                                                            </TextBox.KeyBindings>
+                                                                        </TextBox>
+                                                                        <ItemsControl ItemsSource="{Binding ToolbarPages}">
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate DataType="vm:LinkItemViewModel">
+                                                                                    <Button Classes="slashItem" Command="{Binding ChooseCommand}">
+                                                                                        <DockPanel>
+                                                                                            <Panel DockPanel.Dock="Left" Width="18" Margin="0,0,8,0">
+                                                                                                <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" HorizontalAlignment="Center" />
+                                                                                                <TextBlock Classes="icon" Text="{Binding Glyph}" IsVisible="{Binding HasGlyph}"
+                                                                                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                                                            </Panel>
+                                                                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                                                        </DockPanel>
+                                                                                    </Button>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                    </StackPanel>
+
+                                                                    <!-- Link to a web address -->
+                                                                    <DockPanel Width="320" IsVisible="{Binding ShowsLinkUrl}">
+                                                                        <Button DockPanel.Dock="Right" Content="Link" Margin="6,0,0,0" Command="{Binding ApplyToolbarUrlCommand}" />
+                                                                        <TextBox Text="{Binding ToolbarUrl, Mode=TwoWay}" PlaceholderText="Paste or type a link..."
+                                                                                 behaviors:FocusRequest.Caret="{Binding ToolbarFieldFocus, Mode=TwoWay}">
+                                                                            <TextBox.KeyBindings>
+                                                                                <KeyBinding Gesture="Enter" Command="{Binding ApplyToolbarUrlCommand}" />
+                                                                                <KeyBinding Gesture="Escape" Command="{Binding CancelToolbarLinkCommand}" />
+                                                                            </TextBox.KeyBindings>
+                                                                        </TextBox>
+                                                                    </DockPanel>
+                                                                </Panel>
+                                                            </Border>
+                                                        </Popup>
+                                                    </DataTemplate>
+                                                </ContentControl.ContentTemplate>
+                                            </ContentControl>
+
                                             <!-- The editor: a TextBox (and its menus) only while this block is being edited -->
                                             <ContentControl Content="{Binding EditorPart}">
                                                 <ContentControl.ContentTemplate>
@@ -943,7 +1094,8 @@
                                                                 behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}"
                                                                 behaviors:FocusRequest.Selection="{Binding SelectionRequest, Mode=TwoWay}"
                                                                 behaviors:BlockKeyboard.Handler="{Binding}"
-                                                                behaviors:LinkClick.Handler="{Binding}" />
+                                                                behaviors:LinkClick.Handler="{Binding}"
+                                                                behaviors:SelectionToolbar.Handler="{Binding}" />
 
                                                             <!-- "/" menu, shown under the block while the text starts with "/" -->
                                                                 <Popup IsOpen="{Binding IsSlashMenuOpen}"

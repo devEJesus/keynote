@@ -55,6 +55,9 @@ public static class CellPicker
 
     private static void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (TryOpenLink(sender, e))
+            return;
+
         if (sender is not TextBox { DataContext: TableCellViewModel clicked } clickedBox
             || _editing is not { DataContext: TableCellViewModel editing } box
             || ReferenceEquals(clickedBox, box)
@@ -99,6 +102,24 @@ public static class CellPicker
         _picking = null;
         e.Pointer.Capture(null);
         e.Handled = true;
+    }
+
+    // A cell showing a link (not being edited): a click on the link opens it
+    private static bool TryOpenLink(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not TextBox { DataContext: TableCellViewModel { IsFormatted: true } cell, IsFocused: false } box
+            || box.Parent is not Panel panel
+            || panel.Children.OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("cellFormatted")) is not { IsVisible: true } shown
+            || !e.GetCurrentPoint(box).Properties.IsLeftButtonPressed)
+            return false;
+
+        var point = e.GetPosition(shown) - new Point(shown.Padding.Left, shown.Padding.Top);
+        var hit = shown.TextLayout.HitTestPoint(point);
+        if (!hit.IsInside || !cell.OpenLinkAtShown(hit.TextPosition))
+            return false;
+
+        e.Handled = true;
+        return true;
     }
 
     private static void Insert(TextBox box, int start, int length, string text)

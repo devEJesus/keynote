@@ -110,7 +110,11 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         Page.PropertyChanged -= OnPagePropertyChanged;
         Timer.Changed -= OnTimerChanged;
         Timer.PropertyChanged -= OnTimerPropertyChanged;
+        _closed = true;
+        _projectRefresh?.Cancel(); // no recount for a page that's no longer open
     }
+
+    private bool _closed;
 
     // ---------- A Journal day: the tasks due that day ----------
 
@@ -217,7 +221,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     /// <summary>The project's numbers again (a to-do ticked, time logged...). Nothing when the page isn't one.</summary>
     public async Task RefreshProjectAsync()
     {
-        if (Project is not { } strip)
+        if (Project is not { } strip || _closed)
             return;
 
         var today = DateOnly.FromDateTime(DateTime.Now);
