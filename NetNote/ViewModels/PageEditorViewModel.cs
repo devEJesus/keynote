@@ -134,6 +134,18 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
 
     // ---------- Time tracking ----------
 
+    /// <summary>The page's parents, top-level first (the top bar shows them: Work › Projects › this page).</summary>
+    public IReadOnlyList<PageNodeViewModel> Breadcrumb
+    {
+        get
+        {
+            var parents = new List<PageNodeViewModel>();
+            for (var node = Page.Parent; node is not null; node = node.Parent)
+                parents.Insert(0, node);
+            return parents;
+        }
+    }
+
     /// <summary>The window's time tracker (one timer at a time, for any page).</summary>
     public TimeTrackerViewModel Timer { get; }
 

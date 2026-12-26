@@ -7,7 +7,17 @@
     <!-- No ViewLocator: every view is placed explicitly in XAML (e.g. <views:SidebarView />),
          which avoids reflection and keeps the app NativeAOT-friendly. -->
 
+    <!-- NetNote's colours (light and dark) and its own styles, also used by the UI tests -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://NetNote/Theme/Palette.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
         <Fluent2Theme />
+        <StyleInclude Source="avares://NetNote/Theme/Controls.axaml" />
     </Application.Styles>
 </Application>

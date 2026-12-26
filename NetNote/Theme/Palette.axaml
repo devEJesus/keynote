@@ -1,0 +1,132 @@
+<!--
+    NetNote's colours, one set per theme. Calm and minimal: a white page, a soft grey sidebar, warm
+    dark-grey text, and one accent (indigo, the icon's colour).
+
+    Several keys are Fluent's own (TextFillColorPrimaryBrush, SubtleFillColorSecondaryBrush...): defining
+    them here, in the application's resources, re-colours Fluent's controls too (text boxes, menus...).
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:fluent2="using:Avalonia.Themes.Fluent2">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <!-- Fluent's own accent (checkboxes, selection marks, focus): it works out the lighter and darker shades -->
+            <ResourceDictionary.MergedDictionaries>
+                <fluent2:ColorPaletteResources Accent="#4F46E5" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Surfaces -->
+            <SolidColorBrush x:Key="PageBackgroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#F7F7F5" />
+            <SolidColorBrush x:Key="HoverFillBrush" Color="#EDEDEB" />
+            <SolidColorBrush x:Key="SelectedFillBrush" Color="#E6E6E3" />
+            <SolidColorBrush x:Key="PopupBackgroundBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SoftFillBrush" Color="#F4F4F2" />
+
+            <!-- Accent -->
+            <Color x:Key="AccentColor">#4F46E5</Color>
+            <SolidColorBrush x:Key="AccentBrush" Color="#4F46E5" />
+            <SolidColorBrush x:Key="AccentSoftBrush" Color="#EEF0FF" />
+            <!-- Fluent's checkbox and the selected page in the tree, in NetNote's colours -->
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#4F46E5" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#5B53EA" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#4338CA" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#4F46E5" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#5B53EA" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#4338CA" />
+            <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorFill" Color="#4F46E5" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorFill" Color="#4F46E5" />
+            <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#E8E8E5" />
+            <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#E1E1DE" />
+            <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="#E1E1DE" />
+            <Color x:Key="SystemAccentColor">#4F46E5</Color>
+            <Color x:Key="SystemAccentColorDark1">#4338CA</Color>
+            <Color x:Key="SystemAccentColorDark2">#3730A3</Color>
+            <Color x:Key="SystemAccentColorDark3">#312E81</Color>
+            <Color x:Key="SystemAccentColorLight1">#6366F1</Color>
+            <Color x:Key="SystemAccentColorLight2">#818CF8</Color>
+            <Color x:Key="SystemAccentColorLight3">#A5B4FC</Color>
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#4F46E5" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#5B53EA" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#6D66EE" />
+
+            <!-- Fluent keys, re-coloured -->
+            <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#37352F" />
+            <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#6F6E69" />
+            <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#A3A29E" />
+            <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#F7F7F5" />
+            <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#F1F1EF" />
+            <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="#EDEDEB" />
+            <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#E9E9E7" />
+            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#E3E2E0" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#4F46E5" />
+
+            <!-- Code highlighting, formula errors -->
+            <SolidColorBrush x:Key="CodeKeywordBrush" Color="#4F46E5" />
+            <SolidColorBrush x:Key="CodeStringBrush" Color="#B4511F" />
+            <SolidColorBrush x:Key="CodeCommentBrush" Color="#7A8B6E" />
+            <SolidColorBrush x:Key="CodeNumberBrush" Color="#0F7B6C" />
+            <SolidColorBrush x:Key="FormulaErrorBrush" Color="#C4302B" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+            <ResourceDictionary.MergedDictionaries>
+                <fluent2:ColorPaletteResources Accent="#8B85F7" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <SolidColorBrush x:Key="PageBackgroundBrush" Color="#191919" />
+            <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#202020" />
+            <SolidColorBrush x:Key="HoverFillBrush" Color="#2C2C2C" />
+            <SolidColorBrush x:Key="SelectedFillBrush" Color="#333333" />
+            <SolidColorBrush x:Key="PopupBackgroundBrush" Color="#252525" />
+            <SolidColorBrush x:Key="SoftFillBrush" Color="#222222" />
+
+            <Color x:Key="AccentColor">#8B85F7</Color>
+            <SolidColorBrush x:Key="AccentBrush" Color="#8B85F7" />
+            <SolidColorBrush x:Key="AccentSoftBrush" Color="#2A2850" />
+            <!-- Fluent's checkbox and the selected page in the tree, in NetNote's colours -->
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#8B85F7" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#9792F8" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#7C75F2" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#8B85F7" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#9792F8" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#7C75F2" />
+            <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorFill" Color="#8B85F7" />
+            <SolidColorBrush x:Key="ListViewItemSelectionIndicatorFill" Color="#8B85F7" />
+            <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#2E2E2E" />
+            <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#353535" />
+            <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="#353535" />
+            <Color x:Key="SystemAccentColor">#8B85F7</Color>
+            <Color x:Key="SystemAccentColorDark1">#7C75F2</Color>
+            <Color x:Key="SystemAccentColorDark2">#6D66EE</Color>
+            <Color x:Key="SystemAccentColorDark3">#5B53EA</Color>
+            <Color x:Key="SystemAccentColorLight1">#A5A0FF</Color>
+            <Color x:Key="SystemAccentColorLight2">#BDB9FF</Color>
+            <Color x:Key="SystemAccentColorLight3">#D6D3FF</Color>
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#8B85F7" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#9792F8" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#A5A0FF" />
+
+            <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#E6E6E4" />
+            <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#A3A3A0" />
+            <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#6E6E6B" />
+            <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="#191919" />
+            <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#202020" />
+            <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#262626" />
+            <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="#2C2C2C" />
+            <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#2F2F2F" />
+            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#3A3A3A" />
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#8B85F7" />
+
+            <SolidColorBrush x:Key="CodeKeywordBrush" Color="#A5A0FF" />
+            <SolidColorBrush x:Key="CodeStringBrush" Color="#E8A27C" />
+            <SolidColorBrush x:Key="CodeCommentBrush" Color="#7F8F74" />
+            <SolidColorBrush x:Key="CodeNumberBrush" Color="#6CC2B2" />
+            <SolidColorBrush x:Key="FormulaErrorBrush" Color="#FF8A80" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- Icons: Windows' own icon font (Windows 11; the older one on Windows 10 has the same glyphs) -->
+    <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+</ResourceDictionary>

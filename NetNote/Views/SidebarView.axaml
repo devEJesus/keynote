@@ -10,15 +10,11 @@
 
     <DockPanel>
         <!-- Trash: opens a list of deleted pages to restore -->
-        <Button DockPanel.Dock="Bottom"
-                Content="&#x1F5D1;  Trash"
-                Command="{Binding Trash.LoadCommand}"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Left"
-                Margin="8"
-                Background="Transparent"
-                BorderThickness="0"
-                Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+        <Button DockPanel.Dock="Bottom" Classes="navItem" Command="{Binding Trash.LoadCommand}" Margin="8,6,8,0">
+            <DockPanel>
+                <TextBlock Classes="icon" DockPanel.Dock="Left" Text="&#xE74D;" />
+                <TextBlock Text="Trash" />
+            </DockPanel>
             <Button.Flyout>
                 <Flyout Placement="RightEdgeAlignedBottom">
                     <StackPanel x:DataType="vm:TrashViewModel" DataContext="{Binding Trash}" Width="280" Spacing="4">
@@ -58,39 +54,32 @@
         </Button>
 
         <!-- Favorites: pages pinned with the star -->
-        <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasFavorites}" Margin="4,8,4,0">
-            <TextBlock Text="Favorites" Margin="12,0,0,4" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        <StackPanel DockPanel.Dock="Top" IsVisible="{Binding HasFavorites}">
+            <TextBlock Classes="section" Text="FAVORITES" />
             <ItemsControl ItemsSource="{Binding Favorites}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:PageNodeViewModel">
-                        <Button Command="{Binding $parent[ItemsControl].((vm:SidebarViewModel)DataContext).OpenFavoriteCommand}"
-                                CommandParameter="{Binding}"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Left"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                Padding="12,4">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+                        <Button Classes="navItem"
+                                Command="{Binding $parent[ItemsControl].((vm:SidebarViewModel)DataContext).OpenFavoriteCommand}"
+                                CommandParameter="{Binding}">
+                            <DockPanel>
+                                <Panel DockPanel.Dock="Left" Width="18" Margin="0,0,10,0">
+                                    <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" HorizontalAlignment="Center" />
+                                    <TextBlock Classes="icon" Text="&#xE7C3;" IsVisible="{Binding !HasIcon}" />
+                                </Panel>
                                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
+                            </DockPanel>
                         </Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </StackPanel>
 
-        <!-- Header: title + new page button -->
-        <DockPanel DockPanel.Dock="Top" Margin="16,12,8,8">
+        <!-- "PAGES", with buttons for a new page and a page from a template -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,10,2">
             <!-- New page from a template -->
-            <Button DockPanel.Dock="Right"
-                    Content="&#x25BE;"
-                    Command="{Binding LoadTemplatesCommand}"
-                    ToolTip.Tip="New page from template"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Padding="6,2">
+            <Button DockPanel.Dock="Right" Classes="tool" Command="{Binding LoadTemplatesCommand}" ToolTip.Tip="New page from template">
+                <TextBlock Classes="icon" Text="&#xE70D;" FontSize="10" />
                 <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight">
                         <StackPanel x:DataType="vm:SidebarViewModel" Width="240" Spacing="2">
@@ -116,25 +105,17 @@
                     </Flyout>
                 </Button.Flyout>
             </Button>
-            <Button DockPanel.Dock="Right"
-                    Content="+"
-                    Command="{Binding CreatePageCommand}"
-                    ToolTip.Tip="New page"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Padding="8,2"
-                    FontSize="16" />
-            <TextBlock Text="Pages"
-                       VerticalAlignment="Center"
-                       FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Button DockPanel.Dock="Right" Classes="tool" Command="{Binding CreatePageCommand}" ToolTip.Tip="New page">
+                <TextBlock Classes="icon" Text="&#xE710;" FontSize="12" />
+            </Button>
+            <TextBlock Classes="section" Text="PAGES" VerticalAlignment="Center" />
         </DockPanel>
 
         <!-- Drag a page onto another to nest it; onto empty space to move it to the top level -->
         <TreeView ItemsSource="{Binding RootPages}"
                   SelectedItem="{Binding SelectedPage, Mode=TwoWay}"
                   behaviors:PageDragDrop.Handler="{Binding}"
-                  Margin="4,0">
+                  Margin="6,0">
 
             <TreeView.KeyBindings>
                 <KeyBinding Gesture="F2" Command="{Binding RenamePageCommand}" />
@@ -180,7 +161,11 @@
                     <Panel>
                         <!-- Normal mode: icon (if any) and title -->
                         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsEditing}">
-                            <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" VerticalAlignment="Center" />
+                            <Panel Width="18">
+                                <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                <TextBlock Classes="icon" Text="&#xE7C3;" IsVisible="{Binding !HasIcon}"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                            </Panel>
                             <TextBlock Text="{Binding Title}"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />

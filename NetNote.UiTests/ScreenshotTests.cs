@@ -65,6 +65,12 @@ public class ScreenshotTests
         var folder = target == "1" ? Path.Combine(FindRepository(), "docs") : Path.Combine(target, "docs");
         Directory.CreateDirectory(folder);
         app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot.png"));
+
+        // The same in dark mode
+        Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+        await app.SettleAsync();
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-dark.png"));
+        Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Default;
     }
 
     private static string FindRepository()

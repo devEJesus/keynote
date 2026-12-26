@@ -208,6 +208,10 @@ public partial class MainViewModel : ViewModelBase
         GoForwardCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>A page in the top bar's path was clicked.</summary>
+    [RelayCommand]
+    private Task OpenPageNodeAsync(PageNodeViewModel page) => OpenPageAsync(page.Id);
+
     // A link to another page was clicked
     private Task OpenPageAsync(Guid pageId) => Sidebar.RevealAsync(pageId);
 

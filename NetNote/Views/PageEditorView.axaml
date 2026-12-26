@@ -11,29 +11,41 @@
              x:Class="NetNote.Views.PageEditorView"
              x:DataType="vm:PageEditorViewModel">
 
-    <!-- Code highlighting colours, one set per theme -->
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="CodeKeywordBrush" Color="#0000C0" />
-                    <SolidColorBrush x:Key="CodeStringBrush" Color="#A31515" />
-                    <SolidColorBrush x:Key="CodeCommentBrush" Color="#008000" />
-                    <SolidColorBrush x:Key="CodeNumberBrush" Color="#098658" />
-                    <SolidColorBrush x:Key="FormulaErrorBrush" Color="#C42B1C" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="CodeKeywordBrush" Color="#569CD6" />
-                    <SolidColorBrush x:Key="CodeStringBrush" Color="#CE9178" />
-                    <SolidColorBrush x:Key="CodeCommentBrush" Color="#6A9955" />
-                    <SolidColorBrush x:Key="CodeNumberBrush" Color="#B5CEA8" />
-                    <SolidColorBrush x:Key="FormulaErrorBrush" Color="#FF99A4" />
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
-        </ResourceDictionary>
-    </UserControl.Resources>
-
     <UserControl.Styles>
+        <!-- "Add block" at the end of the page: hidden until the page is hovered -->
+        <Style Selector="Button.addBlock">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="StackPanel.pageColumn:pointerover Button.addBlock, Button.addBlock:focus">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.addBlock:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+        </Style>
+
+        <!-- The page icon above the title; "Add icon" only while the page header is hovered -->
+        <Style Selector="Button.addIcon">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="Button.addIcon.empty">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="StackPanel.pageColumn:pointerover Button.addIcon.empty">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.addIcon:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+        </Style>
+
         <!-- Small flat buttons above the title -->
         <Style Selector="Button.headerAction">
             <Setter Property="Background" Value="Transparent" />
@@ -49,8 +61,8 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="2,0" />
             <Setter Property="Margin" Value="0,0,0,16" />
-            <Setter Property="FontSize" Value="32" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="36" />
+            <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBox.title:pointerover /template/ Border#PART_BorderElement, TextBox.title:focus /template/ Border#PART_BorderElement">
@@ -252,9 +264,13 @@
             <Setter Property="Width" Value="22" />
         </Style>
         <Style Selector="TextBlock.rowNumber, TextBlock.columnName">
+            <Setter Property="Opacity" Value="0" />
             <Setter Property="FontSize" Value="10" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
             <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+        <Style Selector="DockPanel.nonText:pointerover TextBlock.rowNumber, DockPanel.nonText:pointerover TextBlock.columnName, DockPanel.nonText:focus-within TextBlock.rowNumber, DockPanel.nonText:focus-within TextBlock.columnName">
+            <Setter Property="Opacity" Value="1" />
         </Style>
         <Style Selector="TextBlock.rowNumber">
             <Setter Property="Padding" Value="0,7,0,0" />
@@ -343,14 +359,18 @@
     <Panel>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <!-- Content column: comfortable reading width, left-aligned like Notion -->
-        <StackPanel Margin="48,40,48,120" MaxWidth="760" HorizontalAlignment="Left" Spacing="2">
+        <StackPanel Classes="pageColumn" Margin="56,28,56,160" MaxWidth="740" HorizontalAlignment="Center" Spacing="2">
 
-            <!-- Above the title: the page icon (click to change) and the favorite star -->
-            <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,4">
-                <Button Classes="headerAction" ToolTip.Tip="Change icon">
+            <!-- Above the title: the page icon. Time, timer, favorite and history are in the top bar -->
+            <StackPanel Classes="pageHeader" Spacing="2">
+                <!-- The page's icon: click to change it. Without one, "Add icon" shows while the header is hovered -->
+                <Button Classes="addIcon" Classes.empty="{Binding !Page.HasIcon}" ToolTip.Tip="Change icon">
                     <Panel>
-                        <TextBlock Text="{Binding Page.Icon}" IsVisible="{Binding Page.HasIcon}" FontSize="36" />
-                        <TextBlock Text="&#x263A;  Add icon" IsVisible="{Binding !Page.HasIcon}" />
+                        <TextBlock Text="{Binding Page.Icon}" IsVisible="{Binding Page.HasIcon}" FontSize="40" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !Page.HasIcon}">
+                            <TextBlock Classes="icon" Text="&#xE76E;" />
+                            <TextBlock Text="Add icon" FontSize="13" />
+                        </StackPanel>
                     </Panel>
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedLeft">
@@ -373,100 +393,6 @@
                             </StackPanel>
                         </Flyout>
                     </Button.Flyout>
-                </Button>
-                <!-- Time tracking: start/stop the timer for this page, and its total (with its subpages) -->
-                <Button Classes="headerAction" VerticalAlignment="Bottom"
-                        IsVisible="{Binding !IsTimerHere}"
-                        Content="&#x23F1;  Start timer"
-                        Command="{Binding StartTimerCommand}" />
-                <Button Classes="headerAction" VerticalAlignment="Bottom"
-                        IsVisible="{Binding IsTimerHere}"
-                        Command="{Binding Timer.StopCommand}">
-                    <TextBlock Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">
-                        <Run Text="&#x23F9;  Stop " /><Run Text="{Binding Timer.Elapsed}" />
-                    </TextBlock>
-                </Button>
-                <!-- The page's time: its entries (change how long, remove) and logging time by hand -->
-                <Button Classes="headerAction" VerticalAlignment="Bottom"
-                        Content="{Binding TimeButtonText}"
-                        Command="{Binding LoadTimeEntriesCommand}">
-                    <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedLeft">
-                            <StackPanel Width="340" Spacing="6">
-                                <TextBlock Text="Time on this page and its subpages" FontWeight="SemiBold" />
-                                <TextBlock IsVisible="{Binding !HasTimeEntries}" FontSize="12"
-                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="Nothing recorded yet." />
-                                <ScrollViewer MaxHeight="260">
-                                    <ItemsControl ItemsSource="{Binding TimeEntries}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="vm:TimeEntryViewModel">
-                                                <DockPanel Margin="0,2">
-                                                    <Button DockPanel.Dock="Right" Classes="headerAction" Content="&#x2715;"
-                                                            ToolTip.Tip="Remove this entry" Command="{Binding DeleteCommand}" />
-                                                    <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding Duration, Mode=TwoWay}"
-                                                             IsEnabled="{Binding !IsRunning}" ToolTip.Tip="How long (Enter to save)">
-                                                        <TextBox.KeyBindings>
-                                                            <KeyBinding Gesture="Enter" Command="{Binding SaveDurationCommand}" />
-                                                        </TextBox.KeyBindings>
-                                                    </TextBox>
-                                                    <TextBlock Text="{Binding When}" VerticalAlignment="Center" FontSize="12" />
-                                                </DockPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                                <Separator />
-                                <TextBlock Text="Log time (forgot the timer?)" FontSize="12" />
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBox Width="90" PlaceholderText="1h 30m" Text="{Binding LogDuration, Mode=TwoWay}">
-                                        <TextBox.KeyBindings>
-                                            <KeyBinding Gesture="Enter" Command="{Binding LogTimeCommand}" />
-                                        </TextBox.KeyBindings>
-                                    </TextBox>
-                                    <CalendarDatePicker SelectedDate="{Binding LogDate, Mode=TwoWay}" Width="140" />
-                                    <Button Content="Add" Command="{Binding LogTimeCommand}" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-
-                <!-- Earlier versions of the page -->
-                <Button Classes="headerAction"
-                        VerticalAlignment="Bottom"
-                        Content="&#x1F552;  History"
-                        Command="{Binding LoadVersionsCommand}">
-                    <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedLeft">
-                            <StackPanel Width="280" Spacing="2">
-                                <TextBlock Text="Restore an earlier version" FontWeight="SemiBold" Margin="4,0,0,4" />
-                                <TextBlock IsVisible="{Binding !HasVersions}" Margin="4,0" FontSize="12" TextWrapping="Wrap"
-                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                           Text="No earlier versions yet. A version is kept for each editing session." />
-                                <ScrollViewer MaxHeight="320">
-                                    <ItemsControl ItemsSource="{Binding Versions}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="vm:VersionViewModel">
-                                                <Button Content="{Binding Label}" Command="{Binding RestoreCommand}"
-                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                        Background="Transparent" BorderThickness="0" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-                <Button Classes="headerAction"
-                        VerticalAlignment="Bottom"
-                        Command="{Binding Page.ToggleFavoriteCommand}"
-                        ToolTip.Tip="Favorite">
-                    <Panel>
-                        <TextBlock Text="&#x2605;  Favorite" IsVisible="{Binding Page.IsFavorite}"
-                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                        <TextBlock Text="&#x2606;  Add to favorites" IsVisible="{Binding !Page.IsFavorite}" />
-                    </Panel>
                 </Button>
             </StackPanel>
 
@@ -549,7 +475,9 @@
                                                       Command="{Binding SaveCheckedCommand}"
                                                       VerticalAlignment="Top"
                                                       MinWidth="0"
-                                                      Margin="0,0,4,0" />
+                                                      Width="26"
+                                                      Padding="0"
+                                                      Margin="0,1,4,0" />
                                         </DataTemplate>
                                     </ContentControl.ContentTemplate>
                                 </ContentControl>
@@ -593,8 +521,11 @@
                                             <Button Classes="dueChip" Classes.has="{Binding HasDue}" Classes.overdue="{Binding IsOverdue}"
                                                     Classes.today="{Binding IsDueToday}" ToolTip.Tip="Due date (or type @fri, @tomorrow...)">
                                                 <Panel>
-                                                    <TextBlock Text="{Binding DueLabel, StringFormat='&#x1F4C5; {0}'}" IsVisible="{Binding HasDue}" />
-                                                    <TextBlock Text="&#x1F4C5;" IsVisible="{Binding !HasDue}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasDue}">
+                                                        <TextBlock Classes="icon" Text="&#xE787;" FontSize="12" />
+                                                        <TextBlock Text="{Binding DueLabel}" />
+                                                    </StackPanel>
+                                                    <TextBlock Classes="icon" Text="&#xE787;" FontSize="12" IsVisible="{Binding !HasDue}" />
                                                 </Panel>
                                                 <Button.Flyout>
                                                     <Flyout Placement="BottomEdgeAlignedRight">
@@ -898,12 +829,12 @@
                        Margin="2,4"
                        Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
 
-            <Button Content="+ Add block"
-                    Command="{Binding AddBlockCommand}"
-                    Margin="0,8,0,0"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+            <Button Classes="addBlock" Command="{Binding AddBlockCommand}" Margin="0,8,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="icon" Text="&#xE710;" FontSize="11" />
+                    <TextBlock Text="Add block" />
+                </StackPanel>
+            </Button>
 
             <!-- Backlinks: pages that link here -->
             <StackPanel IsVisible="{Binding HasBacklinks}" Margin="2,24,0,0" Spacing="2">
@@ -923,12 +854,6 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
-
-            <!-- Keyboard help: the full list is in the shortcuts overlay -->
-            <TextBlock Margin="2,24,0,0"
-                       FontSize="12"
-                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                       Text="Ctrl+/ or F1: keyboard shortcuts" />
         </StackPanel>
     </ScrollViewer>
 
