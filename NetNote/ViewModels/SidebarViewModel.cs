@@ -90,6 +90,20 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
             node.IsExpanded = true;
     }
 
+    /// <summary>Imports a Notion export (.zip, "Markdown &amp; CSV") as a new top-level page, then shows it.</summary>
+    [RelayCommand]
+    private async Task ImportNotionAsync()
+    {
+        var zip = await _dialogs.PickFileAsync("Import from Notion: choose the exported .zip", "Notion export", "*.zip");
+        if (zip is null)
+            return;
+
+        var root = await Task.Run(() => _import.ImportNotionZipAsync(zip));
+        await ShowRestoredPageAsync(root.Id);
+        if (SelectedPage is { } node && node.Id == root.Id)
+            node.IsExpanded = true;
+    }
+
     // ---------- Templates, duplicates ----------
 
     /// <summary>The templates, for the "New page from template" list.</summary>

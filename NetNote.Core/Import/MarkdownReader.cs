@@ -36,6 +36,31 @@ public static partial class MarkdownReader
             var indent = line.Length - line.TrimStart().Length;
             var depth = DepthFor(indent, listIndents);
 
+            // <aside>💡 text</aside>: a callout (Notion writes callouts like this); a leading emoji is its icon
+            if (trimmed.StartsWith("<aside", StringComparison.OrdinalIgnoreCase))
+            {
+                var html = TakeHtmlBlock(lines, ref i, "aside");
+                var (icon, text) = SplitIcon(HtmlText(Inner(html, "aside")));
+                blocks.Add(new ParsedBlock(BlockType.Callout, text,
+                    new BlockProps { Icon = icon ?? Services.BlockService.DefaultCalloutIcon }, depth));
+                continue;
+            }
+
+            // <details><summary>Title</summary> ... </details>: a toggle, with what's inside nested in it
+            if (trimmed.StartsWith("<details", StringComparison.OrdinalIgnoreCase))
+            {
+                var html = TakeHtmlBlock(lines, ref i, "details");
+                var inner = Inner(html, "details");
+                var summary = SummaryTag().Match(inner);
+                blocks.Add(new ParsedBlock(BlockType.Toggle, summary.Success ? HtmlText(summary.Groups[1].Value) : "",
+                    BlockProps.Empty, depth));
+
+                var content = summary.Success ? inner[(summary.Index + summary.Length)..] : inner;
+                foreach (var child in Read(content))
+                    blocks.Add(child with { Depth = child.Depth + depth + 1 });
+                continue;
+            }
+
             // Fenced code: everything up to the closing fence, as is
             if (trimmed.StartsWith("```") || trimmed.StartsWith("~~~"))
             {
@@ -147,7 +172,55 @@ public static partial class MarkdownReader
         return trimmed.Length > 0
                && !trimmed.StartsWith('#') && !trimmed.StartsWith('>') && !trimmed.StartsWith('|')
                && !trimmed.StartsWith("```") && !trimmed.StartsWith("~~~")
+               && !trimmed.StartsWith("<aside", StringComparison.OrdinalIgnoreCase)
+               && !trimmed.StartsWith("<details", StringComparison.OrdinalIgnoreCase)
                && !Divider().IsMatch(trimmed) && !ListItem().IsMatch(line) && !Image().IsMatch(trimmed);
+    }
+
+    // The lines of an HTML element, up to its matching closing tag (elements of the same kind can nest)
+    private static string TakeHtmlBlock(string[] lines, ref int i, string tag)
+    {
+        var text = new StringBuilder();
+        var open = 0;
+        for (; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            open += Regex.Count(line, $@"<{tag}[\s>]", RegexOptions.IgnoreCase);
+            open -= Regex.Count(line, $"</{tag}>", RegexOptions.IgnoreCase);
+            text.Append(line).Append('\n');
+            if (open <= 0)
+            {
+                i++;
+                break;
+            }
+        }
+
+        return text.ToString();
+    }
+
+    // What's between <tag ...> and the last </tag>
+    private static string Inner(string html, string tag)
+    {
+        var start = html.IndexOf('>', html.IndexOf("<" + tag, StringComparison.OrdinalIgnoreCase)) + 1;
+        var end = html.LastIndexOf("</" + tag + ">", StringComparison.OrdinalIgnoreCase);
+        return end > start ? html[start..end] : html[start..];
+    }
+
+    // HTML inside a callout or summary as plain text: line breaks kept, other tags dropped
+    private static string HtmlText(string html) =>
+        System.Net.WebUtility.HtmlDecode(AnyTag().Replace(LineBreakTag().Replace(html, "\n"), "")).Trim();
+
+    // A callout's text starts with its icon in Notion exports: "💡 Remember..."
+    private static (string? Icon, string Text) SplitIcon(string text)
+    {
+        if (text.Length == 0)
+            return (null, text);
+
+        var length = System.Globalization.StringInfo.GetNextTextElementLength(text);
+        var first = text[..length];
+        var isIcon = char.IsSurrogate(first[0])
+                     || System.Globalization.CharUnicodeInfo.GetUnicodeCategory(first[0]) == System.Globalization.UnicodeCategory.OtherSymbol;
+        return isIcon ? (first, text[length..].Trim()) : (null, text);
     }
 
     private static int LeadingSpaces(string line) => line.Length - line.TrimStart().Length;
@@ -179,6 +252,15 @@ public static partial class MarkdownReader
         cells.Add(cell.ToString().Trim().Replace("<br>", "\n"));
         return cells.ToArray();
     }
+
+    [GeneratedRegex(@"<summary>(.*?)</summary>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex SummaryTag();
+
+    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
+    private static partial Regex LineBreakTag();
+
+    [GeneratedRegex(@"<[^>]+>")]
+    private static partial Regex AnyTag();
 
     [GeneratedRegex(@"^(#{1,6})\s+(.*)$")]
     private static partial Regex Heading();

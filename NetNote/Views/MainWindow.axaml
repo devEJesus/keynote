@@ -131,6 +131,8 @@
                             <Separator />
                             <MenuItem Header="Export all pages to Markdown..." Command="{Binding Settings.ExportAllCommand}" />
                             <MenuItem Header="Import Markdown folder..." Command="{Binding Sidebar.ImportCommand}" />
+                            <MenuItem Header="Import from Notion (.zip)..." Command="{Binding Sidebar.ImportNotionCommand}"
+                                      ToolTip.Tip="In Notion: Settings, Export all workspace content (or a page's ... menu, Export), format Markdown &amp; CSV" />
                             <Separator />
                             <MenuItem Header="Back up now" Command="{Binding Settings.BackUpNowCommand}" />
                             <MenuItem Header="Open backups folder" Command="{Binding Settings.OpenBackupsFolderCommand}" />

@@ -15,6 +15,9 @@ public interface IDialogService
     /// <summary>Lets the user pick an image file. Returns its local path, or null if cancelled.</summary>
     Task<string?> PickImageAsync();
 
+    /// <summary>Lets the user pick a file of one kind (e.g. "*.zip"). Returns its local path, or null if cancelled.</summary>
+    Task<string?> PickFileAsync(string title, string kindName, string pattern);
+
     /// <summary>Lets the user pick a folder. Returns its local path, or null if cancelled.</summary>
     Task<string?> PickFolderAsync(string title);
 
