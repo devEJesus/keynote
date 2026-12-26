@@ -1,3 +1,4 @@
+using NetNote.Core.Formatting;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -531,6 +532,32 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
 
     /// <summary>Shows another page (a link was clicked).</summary>
     internal Task OpenPageAsync(Guid pageId) => _openPage(pageId);
+
+    /// <summary>A linked page's hover card: its title, icon and the start of its text.</summary>
+    internal async Task<PagePreview?> PreviewPageAsync(Guid pageId)
+    {
+        var page = await Task.Run(() => _pages.GetByIdAsync(pageId));
+        if (page is null || page.IsDeleted)
+            return null;
+
+        var blocks = await Task.Run(() => _blocks.GetByPageAsync(pageId));
+        var lines = blocks
+            .Where(b => b.Type is not (BlockType.Table or BlockType.Image or BlockType.Divider or BlockType.Code))
+            .Select(b => InlineMarkdown.ToPlainText(b.Content).Trim())
+            .Where(text => text.Length > 0)
+            .Take(3);
+        var snippet = string.Join("\n", lines);
+        return new PagePreview(page.Title, page.Icon, snippet.Length > 0 ? snippet : "Empty page");
+    }
+
+    /// <summary>A new subpage of this page (from the "[[" / "@" picker), added to the sidebar under it.</summary>
+    internal async Task<Core.Models.Page?> CreateSubpageAsync(string title)
+    {
+        var page = await Task.Run(() => _pages.CreateAsync(title, Page.Id));
+        if (page is not null)
+            await Page.AddCreatedChildAsync(page);
+        return page;
+    }
 
     /// <summary>Pages for the "[[" picker.</summary>
     internal Task<IReadOnlyList<Core.Models.Page>> FindPagesAsync(string text) =>

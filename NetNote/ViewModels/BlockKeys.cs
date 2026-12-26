@@ -42,7 +42,19 @@ public interface IEditOnClickHandler
     void BeginEditAtShown(int shownIndex);
 
     void OpenLinkAtShown(int shownIndex);
+
+    /// <summary>True if the shown text has a link at this position (a click opens it instead of editing).</summary>
+    bool HasLinkAtShown(int shownIndex);
+
+    /// <summary>The page a link at this position goes to, for its preview; null for other links or none.</summary>
+    Guid? PageLinkAtShown(int shownIndex);
+
+    /// <summary>What a page link's preview shows; null if the page is gone.</summary>
+    Task<PagePreview?> PreviewPageAsync(Guid pageId);
 }
+
+/// <summary>A page link's hover card: the page's icon, title and first lines.</summary>
+public sealed record PagePreview(string Title, string? Icon, string Snippet);
 
 /// <summary>Implemented by blocks whose text can contain links: Ctrl+click opens the one under the caret.</summary>
 public interface ILinkHandler

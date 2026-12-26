@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -147,6 +148,16 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     public void BeginEditAtShown(int shownIndex) => RequestFocus(ToContentIndex(shownIndex));
 
     public void OpenLinkAtShown(int shownIndex) => OpenLinkAt(ToContentIndex(shownIndex));
+
+    public bool HasLinkAtShown(int shownIndex) =>
+        !IsCode && InlineMarkdown.LinkAt(Content, ToContentIndex(shownIndex)) is not null;
+
+    public Guid? PageLinkAtShown(int shownIndex) =>
+        !IsCode && InlineMarkdown.LinkAt(Content, ToContentIndex(shownIndex)) is { } url && PageLinks.TryParse(url, out var id)
+            ? id
+            : null;
+
+    public Task<PagePreview?> PreviewPageAsync(Guid pageId) => _editor.PreviewPageAsync(pageId);
 
     // Code is shown as it is; other text without its Markdown markers
     private int ToContentIndex(int shownIndex) =>
@@ -411,7 +422,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
                     return true;
                 case BlockKey.Enter:
                     if (LinkItems.Count > 0)
-                        ChooseLink(LinkItems[_linkHighlight].Page);
+                        LinkItems[_linkHighlight].ChooseCommand.Execute(null);
                     return true;
                 case BlockKey.Escape:
                     _linkDismissedAt = _linkStart;
@@ -579,23 +590,26 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         IsEditing = false; // back to the light TextBlock
     }
 
-    // ---------- "[[" page picker ----------
-    // Typing "[[" opens a list of pages; the text typed after it (to the end of the line) filters it.
-    // Choosing one replaces "[[text" with a link to the page.
+    // ---------- "[[" and "@" picker ----------
+    // Typing "[[" (or "@" at the start of a word) opens a list of pages; the text typed after it filters it.
+    // Choosing one replaces the trigger and the text with a link to the page. In a to-do, "@" also offers
+    // dates (Today, Tomorrow, a weekday...), which set its due date. With text that's no page's title, the
+    // last choice creates a subpage of this page with that title, and links it.
 
     public ObservableCollection<LinkItemViewModel> LinkItems { get; } = [];
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LinkMenuPart))]
     public partial bool IsLinkMenuOpen { get; private set; }
 
-    private int _linkStart = -1;        // where the "[[" is
-    private int _linkDismissedAt = -1;  // Esc closed the picker for the "[[" at this position
+    private int _linkStart = -1;        // where the "[[" or "@" is
+    private int _linkTriggerLength;     // 2 for "[[", 1 for "@"
+    private int _linkDismissedAt = -1;  // Esc closed the picker for the trigger at this position
     private int _linkHighlight;
     private CancellationTokenSource? _pendingLinkSearch;
 
     private void UpdateLinkMenu()
     {
-        var start = HasText && !IsCode ? OpenLinkStart(Content) : -1;
+        var (start, length) = HasText && !IsCode ? OpenLinkStart(Content) : (-1, 0);
         if (start < 0 || start == _linkDismissedAt)
         {
             if (start < 0)
@@ -605,21 +619,36 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         }
 
         _linkStart = start;
+        _linkTriggerLength = length;
         SearchLinksLater(LinkQuery());
     }
 
-    // The last "[[" that isn't closed yet ("]]" after it) on its line
-    private static int OpenLinkStart(string text)
+    /// <summary>
+    /// The trigger the picker is for: the last "[[" not closed yet ("]]" after it) on its line, or the last
+    /// "@" at the start of a word ("me@work" isn't one) with no line break or double space after it.
+    /// </summary>
+    internal static (int Start, int Length) OpenLinkStart(string text)
     {
-        var start = text.LastIndexOf("[[", StringComparison.Ordinal);
-        if (start < 0)
-            return -1;
+        var brackets = text.LastIndexOf("[[", StringComparison.Ordinal);
+        if (brackets >= 0)
+        {
+            var rest = text.AsSpan(brackets + 2);
+            if (!rest.Contains("]]", StringComparison.Ordinal) && !rest.Contains('\n'))
+                return (brackets, 2);
+        }
 
-        var rest = text.AsSpan(start + 2);
-        return rest.Contains("]]", StringComparison.Ordinal) || rest.Contains('\n') ? -1 : start;
+        var at = text.LastIndexOf('@');
+        if (at >= 0 && (at == 0 || char.IsWhiteSpace(text[at - 1]) || text[at - 1] == '('))
+        {
+            var rest = text.AsSpan(at + 1);
+            if (!rest.Contains('\n') && !rest.Contains("  ", StringComparison.Ordinal) && rest.Length <= 60)
+                return (at, 1);
+        }
+
+        return (-1, 0);
     }
 
-    private string LinkQuery() => Content[(_linkStart + 2)..];
+    private string LinkQuery() => Content[(_linkStart + _linkTriggerLength)..];
 
     // async void: nothing awaits it; errors reach the app's error handler
     private async void SearchLinksLater(string query)
@@ -632,11 +661,42 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
             return; // typed again meanwhile, or the picker was closed
 
         LinkItems.Clear();
+        if (_linkTriggerLength == 1 && Type == BlockType.Todo)
+            foreach (var (label, date) in DateChoices(query, Today))
+                LinkItems.Add(LinkItemViewModel.ForDate(label, date, Today, this));
         foreach (var page in pages.Where(p => p.Id != _editor.Page.Id))
-            LinkItems.Add(new LinkItemViewModel(page, this));
+            LinkItems.Add(LinkItemViewModel.ForPage(page, this));
+
+        var title = query.Trim();
+        if (title.Length > 0 && !pages.Any(p => string.Equals(p.Title, title, StringComparison.CurrentCultureIgnoreCase)))
+            LinkItems.Add(LinkItemViewModel.ForNewPage(title, this));
 
         IsLinkMenuOpen = LinkItems.Count > 0;
         HighlightLink(0);
+    }
+
+    /// <summary>The dates "@" offers in a to-do, for what's typed after it ("" = the usual few).</summary>
+    internal static IReadOnlyList<(string Label, DateOnly Date)> DateChoices(string query, DateOnly today)
+    {
+        var q = query.Trim().ToLowerInvariant();
+        if (DueDates.Parse(q, today) is { } exact && q.Length >= 3 && char.IsDigit(q[0]))
+            return [(exact.ToString("MMM d, yyyy", CultureInfo.InvariantCulture), exact)];
+
+        var choices = new List<(string Label, DateOnly Date)>
+        {
+            ("Today", today),
+            ("Tomorrow", today.AddDays(1)),
+            ("Next week", DueDates.Parse("next-week", today)!.Value)
+        };
+        for (var i = 2; i <= 7; i++)
+        {
+            var day = today.AddDays(i);
+            choices.Add((day.DayOfWeek.ToString(), day));
+        }
+
+        return q.Length == 0
+            ? choices.Take(3).ToList()
+            : choices.Where(c => c.Label.StartsWith(q, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     private void HighlightLink(int index)
@@ -666,12 +726,34 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         var before = Content;
         var link = PageLinks.Markdown(page.Title, page.Id);
         var start = _linkStart;
-        var after = before[..start] + link + before[(start + 2 + LinkQuery().Length)..];
+        var after = before[..start] + link + before[(start + _linkTriggerLength + LinkQuery().Length)..];
 
         CloseLinkMenu();
         SetContent(after);
         RequestFocus(start + link.Length);
         _editor.RecordTextChange(this, before, after);
+    }
+
+    /// <summary>"@tomorrow" chosen in a to-do: the "@..." leaves the text, the date goes to the due chip.</summary>
+    internal void ChooseDate(DateOnly date)
+    {
+        if (_linkStart < 0)
+            return;
+
+        var start = _linkStart;
+        var text = Content[..start].TrimEnd() + Content[(start + _linkTriggerLength + LinkQuery().Length)..];
+        CloseLinkMenu();
+        ApplyDueShortcutCommand.Execute((date, text));
+    }
+
+    /// <summary>"Create ..." chosen: a new subpage of this page with that title, linked here.</summary>
+    internal async Task CreateLinkedPageAsync(string title)
+    {
+        if (_linkStart < 0)
+            return;
+
+        if (await _editor.CreateSubpageAsync(title) is { } page)
+            ChooseLink(page);
     }
 
     // ---------- "/" menu ----------
@@ -1323,18 +1405,57 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     }
 }
 
-/// <summary>One page in the "[[" picker.</summary>
-public partial class LinkItemViewModel(Page page, BlockViewModel owner) : ViewModelBase
+/// <summary>One choice in the "[[" / "@" picker: a page, a date (in a to-do), or a new page to create.</summary>
+public partial class LinkItemViewModel : ViewModelBase
 {
-    public Page Page { get; } = page;
-    public string Title => Page.Title;
-    public string? Icon => Page.Icon;
-    public bool HasIcon => Page.Icon is not null;
+    private readonly Func<Task> _choose;
+
+    private LinkItemViewModel(string title, string? icon, string? glyph, string? detail, Page? page, Func<Task> choose)
+    {
+        Title = title;
+        Icon = icon;
+        Glyph = glyph;
+        Detail = detail;
+        Page = page;
+        _choose = choose;
+    }
+
+    public static LinkItemViewModel ForPage(Page page, BlockViewModel owner) =>
+        new(page.Title, page.Icon, page.Icon is null ? "\uE7C3" : null, null, page, () =>
+        {
+            owner.ChooseLink(page);
+            return Task.CompletedTask;
+        });
+
+    public static LinkItemViewModel ForDate(string label, DateOnly date, DateOnly today, BlockViewModel owner) =>
+        new(label, null, "\uE787", DueDates.Describe(date, today) is var described && described != label ? described : null, null, () =>
+        {
+            owner.ChooseDate(date);
+            return Task.CompletedTask;
+        });
+
+    public static LinkItemViewModel ForNewPage(string title, BlockViewModel owner) =>
+        new($"Create \"{title}\"", null, "\uE710", "New subpage", null, () => owner.CreateLinkedPageAsync(title));
+
+    public Page? Page { get; }
+    public string Title { get; }
+
+    /// <summary>The page's emoji, if it has one.</summary>
+    public string? Icon { get; }
+    public bool HasIcon => Icon is not null;
+
+    /// <summary>A line icon otherwise (a page, a calendar, a plus).</summary>
+    public string? Glyph { get; }
+    public bool HasGlyph => Glyph is not null;
+
+    /// <summary>Grey text on the right ("Fri, Dec 25", "New subpage").</summary>
+    public string? Detail { get; }
+    public bool HasDetail => Detail is not null;
 
     [ObservableProperty] public partial bool IsHighlighted { get; set; }
 
     [RelayCommand]
-    private void Choose() => owner.ChooseLink(Page);
+    private Task Choose() => _choose();
 }
 
 /// <summary>One entry of a code block's language menu (null = plain text).</summary>

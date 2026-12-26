@@ -155,7 +155,7 @@ public class FeatureTests
 
         await app.TypeAsync("see [[targ");
         await app.WaitUntilAsync(() => block.IsLinkMenuOpen);
-        Assert.Equal(["Target page"], block.LinkItems.Select(i => i.Title));
+        Assert.Equal(["Target page", "Create \"targ\""], block.LinkItems.Select(i => i.Title));
 
         await app.PressAsync(Key.Enter);
         await app.WaitUntilAsync(() => !block.IsLinkMenuOpen);
