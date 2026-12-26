@@ -196,6 +196,9 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             DELETE FROM change_log WHERE entity = 'block'
                 AND entity_id IN (SELECT id FROM blocks WHERE page_id IN (SELECT id FROM purge_pages));
             DELETE FROM change_log WHERE entity = 'page' AND entity_id IN (SELECT id FROM purge_pages);
+            DELETE FROM change_log WHERE entity = 'time_entry'
+                AND entity_id IN (SELECT id FROM time_entries WHERE page_id IN (SELECT id FROM purge_pages));
+            DELETE FROM time_entries WHERE page_id IN (SELECT id FROM purge_pages);
             DELETE FROM search WHERE page_id IN (SELECT id FROM purge_pages);
             DELETE FROM blocks WHERE page_id IN (SELECT id FROM purge_pages);
             DELETE FROM pages WHERE id IN (SELECT id FROM purge_pages);

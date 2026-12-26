@@ -154,6 +154,71 @@
                     </DockPanel>
                 </Button>
 
+                <!-- The running timer, visible from any page: click to open its page, square to stop -->
+                <DockPanel DockPanel.Dock="Top" Margin="8,2,8,0" IsVisible="{Binding Timer.IsRunning}">
+                    <Button DockPanel.Dock="Right" Classes="nav" Content="&#x23F9;" ToolTip.Tip="Stop the timer"
+                            Command="{Binding Timer.StopCommand}" />
+                    <Button Command="{Binding Timer.OpenRunningPageCommand}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Background="Transparent" BorderThickness="0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Timer.Elapsed}" FontSize="12"
+                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock Text="{Binding Timer.RunningTitle, StringFormat='&#x23F1;  {0}'}"
+                                       TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                        </DockPanel>
+                    </Button>
+                </DockPanel>
+
+                <!-- Time per page this week -->
+                <Button DockPanel.Dock="Top"
+                        Command="{Binding Timer.LoadReportCommand}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Margin="8,0,8,0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Content="&#x23F1;  Time this week">
+                    <Button.Flyout>
+                        <Flyout Placement="RightEdgeAlignedTop">
+                            <StackPanel x:DataType="vm:MainViewModel" Width="300" Spacing="4">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Left" Classes="nav" Content="&#x2190;" Command="{Binding Timer.PreviousWeekCommand}" />
+                                    <Button DockPanel.Dock="Right" Classes="nav" Content="&#x2192;" Command="{Binding Timer.NextWeekCommand}" />
+                                    <TextBlock Text="{Binding Timer.WeekLabel}" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock IsVisible="{Binding !Timer.HasReport}" Margin="4" FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           Text="No time recorded this week. Use Start timer above a page's title." />
+                                <ScrollViewer MaxHeight="360">
+                                    <ItemsControl ItemsSource="{Binding Timer.Report}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="vm:ReportItemViewModel">
+                                                <Button Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
+                                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <DockPanel IsVisible="{Binding Timer.HasReport}" Margin="8,4,8,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Timer.WeekTotal}" FontWeight="SemiBold" />
+                                    <TextBlock Text="Total" FontWeight="SemiBold" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
                 <views:SidebarView DataContext="{Binding Sidebar}" />
             </DockPanel>
         </Border>

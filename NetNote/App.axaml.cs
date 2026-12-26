@@ -46,12 +46,14 @@ public partial class App : Application
         services.AddSingleton<ImportService>();
         services.AddSingleton<HistoryService>();
         services.AddSingleton<FileCleanupService>();
+        services.AddSingleton<TimeService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<ISettingsStore>(_ => new JsonSettingsStore(Path.Combine(appFolder, "settings.json")));
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddTransient<SettingsViewModel>();
+        services.AddSingleton<TimeTrackerViewModel>();
         services.AddTransient<SidebarViewModel>();
         services.AddTransient<MainViewModel>();
 

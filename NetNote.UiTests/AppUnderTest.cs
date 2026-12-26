@@ -38,7 +38,8 @@ public sealed class AppUnderTest : IAsyncDisposable
         foreach (var type in new[]
                  {
                      typeof(PageService), typeof(BlockService), typeof(SearchService), typeof(ExportService),
-                     typeof(BackupService), typeof(TemplateService), typeof(ImportService), typeof(HistoryService)
+                     typeof(BackupService), typeof(TemplateService), typeof(ImportService), typeof(HistoryService),
+                     typeof(TimeService), typeof(IClock)
                  })
             services.AddSingleton(type, db.Services.GetRequiredService(type));
         services.AddSingleton<IDialogService>(Dialogs);
@@ -46,6 +47,7 @@ public sealed class AppUnderTest : IAsyncDisposable
         services.AddSingleton<ISettingsStore, FakeSettings>();
         services.AddSingleton<IThemeService, FakeTheme>();
         services.AddTransient<SettingsViewModel>();
+        services.AddSingleton<TimeTrackerViewModel>();
         services.AddTransient<SidebarViewModel>();
         services.AddTransient<MainViewModel>();
         _viewModels = services.BuildServiceProvider();

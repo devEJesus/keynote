@@ -131,6 +131,23 @@ internal static class Migrations
         DELETE FROM search WHERE kind = 'block';
         INSERT INTO search (kind, item_id, page_id, text)
         SELECT 'block', id, page_id, text FROM block_search_text WHERE text <> '';
+        """,
+
+        // 7: time tracking: each entry is one start/stop period of work on a page
+        """
+        CREATE TABLE time_entries (
+            id          TEXT    NOT NULL PRIMARY KEY,
+            page_id     TEXT    NOT NULL,
+            started_at  INTEGER NOT NULL,   -- Unix ms
+            ended_at    INTEGER NULL,       -- NULL while the timer runs
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL,
+            deleted_at  INTEGER NULL,
+            device_id   TEXT    NOT NULL
+        ) STRICT;
+
+        CREATE INDEX ix_time_entries_page ON time_entries (page_id, started_at);
+        CREATE INDEX ix_time_entries_started ON time_entries (started_at);
         """
     ];
 }

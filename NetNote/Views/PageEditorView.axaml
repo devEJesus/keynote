@@ -352,6 +352,22 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
+                <!-- Time tracking: start/stop the timer for this page, and its total (with its subpages) -->
+                <Button Classes="headerAction" VerticalAlignment="Bottom"
+                        IsVisible="{Binding !IsTimerHere}"
+                        Content="&#x23F1;  Start timer"
+                        Command="{Binding StartTimerCommand}" />
+                <Button Classes="headerAction" VerticalAlignment="Bottom"
+                        IsVisible="{Binding IsTimerHere}"
+                        Command="{Binding Timer.StopCommand}">
+                    <TextBlock Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">
+                        <Run Text="&#x23F9;  Stop " /><Run Text="{Binding Timer.Elapsed}" />
+                    </TextBlock>
+                </Button>
+                <TextBlock VerticalAlignment="Bottom" Margin="4,0,8,3" FontSize="12"
+                           Text="{Binding TimeTotal}"
+                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+
                 <!-- Earlier versions of the page -->
                 <Button Classes="headerAction"
                         VerticalAlignment="Bottom"

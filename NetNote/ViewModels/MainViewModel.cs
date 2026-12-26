@@ -18,6 +18,10 @@ public partial class MainViewModel : ViewModelBase
     private readonly IDialogService _dialogs;
     private readonly IClipboardService _clipboard;
     private readonly HistoryService _pageHistory;
+    private readonly TimeService _time;
+
+    /// <summary>The time tracker: the running timer and the weekly report.</summary>
+    public TimeTrackerViewModel Timer { get; }
     private readonly NavigationHistory _history = new();
 
     // Most recently opened pages, newest first (shown in Ctrl+K before anything is typed)
@@ -38,13 +42,16 @@ public partial class MainViewModel : ViewModelBase
     public MainViewModel(
         SidebarViewModel sidebar, SettingsViewModel settings, BlockService blocks, PageService pages, SearchService search,
         IDialogService dialogs, IClipboardService clipboard,
-        HistoryService history)
+        HistoryService history, TimeService time, TimeTrackerViewModel timer)
     {
         _blocks = blocks;
         _pages = pages;
         _dialogs = dialogs;
         _clipboard = clipboard;
         _pageHistory = history;
+        _time = time;
+        Timer = timer;
+        Timer.OpenPageAsync = OpenPageAsync;
         Sidebar = sidebar;
         Sidebar.SaveOpenPageAsync = FlushAsync;
         Settings = settings;
@@ -67,6 +74,7 @@ public partial class MainViewModel : ViewModelBase
     private async Task StartAsync(Guid? lastPageId)
     {
         await Sidebar.LoadCommand.ExecuteAsync(null);
+        await Timer.LoadCommand.ExecuteAsync(null); // a timer left running keeps running
         if (lastPageId is { } id)
             await Sidebar.RevealAsync(id);
     }
@@ -88,7 +96,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         Editor = Sidebar.SelectedPage is { IsPlaceholder: false } page
-            ? new PageEditorViewModel(_blocks, _pages, _pageHistory, _dialogs, _clipboard, page, OpenPageAsync)
+            ? new PageEditorViewModel(_blocks, _pages, _pageHistory, _time, Timer, _dialogs, _clipboard, page, OpenPageAsync)
             : null;
 
         Editor?.LoadCommand.Execute(null);

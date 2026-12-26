@@ -59,14 +59,19 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
 
     private readonly Func<Guid, Task> _openPage;
     private readonly HistoryService _pageHistory;
+    private readonly TimeService _time;
 
     /// <summary>For copying and pasting blocks.</summary>
     internal IClipboardService Clipboard { get; }
 
     public PageEditorViewModel(
-        BlockService blocks, PageService pages, HistoryService pageHistory, IDialogService dialogs,
-        IClipboardService clipboard, PageNodeViewModel page, Func<Guid, Task> openPage)
+        BlockService blocks, PageService pages, HistoryService pageHistory, TimeService time, TimeTrackerViewModel timer,
+        IDialogService dialogs, IClipboardService clipboard, PageNodeViewModel page, Func<Guid, Task> openPage)
     {
+        _time = time;
+        Timer = timer;
+        Timer.Changed += OnTimerChanged;
+        Timer.PropertyChanged += OnTimerPropertyChanged;
         _pageHistory = pageHistory;
         Clipboard = clipboard;
         _blocks = blocks;
@@ -94,7 +99,56 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     /// Stops listening to the page node. The node lives on in the sidebar; without this,
     /// every editor ever opened would stay in memory through its event subscription.
     /// </summary>
-    public void Close() => Page.PropertyChanged -= OnPagePropertyChanged;
+    public void Close()
+    {
+        Page.PropertyChanged -= OnPagePropertyChanged;
+        Timer.Changed -= OnTimerChanged;
+        Timer.PropertyChanged -= OnTimerPropertyChanged;
+    }
+
+    // ---------- Time tracking ----------
+
+    /// <summary>The window's time tracker (one timer at a time, for any page).</summary>
+    public TimeTrackerViewModel Timer { get; }
+
+    /// <summary>True while the timer runs for this page: the button shows Stop and the running time.</summary>
+    public bool IsTimerHere => Timer.RunningPageId == Page.Id;
+
+    /// <summary>"Total 3h 20m": time on this page and its subpages; empty when there's none.</summary>
+    [ObservableProperty] public partial string TimeTotal { get; private set; } = "";
+
+    // Total of the finished entries; the running one (if it's this page's) is added live
+    private TimeSpan _finishedTime;
+
+    [RelayCommand]
+    private Task StartTimerAsync() => Timer.StartCommand.ExecuteAsync(Page);
+
+    private async Task LoadTimeAsync()
+    {
+        var total = await Task.Run(() => _time.GetTotalAsync(Page.Id));
+        _finishedTime = total - (IsTimerHere ? Timer.RunningFor : TimeSpan.Zero);
+        ShowTimeTotal();
+    }
+
+    private void ShowTimeTotal()
+    {
+        var total = _finishedTime + (IsTimerHere ? Timer.RunningFor : TimeSpan.Zero);
+        TimeTotal = total > TimeSpan.Zero ? $"Total {TimeService.Format(total)}" : "";
+    }
+
+    private void OnTimerChanged()
+    {
+        OnPropertyChanged(nameof(IsTimerHere));
+        _ = LoadTimeAsync();
+    }
+
+    private void OnTimerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TimeTrackerViewModel.RunningPageId))
+            OnPropertyChanged(nameof(IsTimerHere));
+        else if (e.PropertyName == nameof(TimeTrackerViewModel.Elapsed) && IsTimerHere)
+            ShowTimeTotal();
+    }
 
     /// <summary>For a new page: focus the title with its text selected, so typing replaces it.</summary>
     public void StartWriting() => TitleFocusCaret = SelectAllCaret;
@@ -246,6 +300,9 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         // All at once: one notification for the whole page (see BlockList)
         Blocks.ResetTo(BlockTree.Flatten(pageBlocks)
             .Select(item => new BlockViewModel(_blocks, this, item.Block) { Depth = item.Depth }));
+
+        Timer.SetRunningTitle(Page.Id, Page.Title);
+        await LoadTimeAsync();
 
         var backlinks = await Task.Run(() => _pages.GetBacklinksAsync(Page.Id));
         Backlinks.Clear();
