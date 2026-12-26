@@ -159,7 +159,8 @@
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="AcceptsReturn" Value="True" /> <!-- Shift+Enter = line break; plain Enter is handled by the editor -->
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}" />
+            <Setter Property="FontFamily" Value="{DynamicResource EditorFontFamily}" />
         </Style>
         <!-- The theme changes the border/background on hover and focus; keep it invisible -->
         <Style Selector="TextBox.block:pointerover /template/ Border#PART_BorderElement, TextBox.block:focus /template/ Border#PART_BorderElement">
@@ -175,20 +176,21 @@
         <!-- Formatted text shown over a block that isn't being edited: same font and padding as the TextBox -->
         <Style Selector="TextBlock.rendered">
             <Setter Property="Padding" Value="2,4" />
-            <Setter Property="MinHeight" Value="28" /> <!-- an empty block keeps one line, like its TextBox -->
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="MinHeight" Value="{DynamicResource EditorLineMinHeight}" /> <!-- an empty block keeps one line, like its TextBox -->
+            <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}" />
+            <Setter Property="FontFamily" Value="{DynamicResource EditorFontFamily}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.rendered.h1">
-            <Setter Property="FontSize" Value="28" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorH1Size}" />
             <Setter Property="FontWeight" Value="Bold" />
         </Style>
         <Style Selector="TextBlock.rendered.h2">
-            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorH2Size}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBlock.rendered.h3">
-            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorH3Size}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBlock.rendered.done">
@@ -196,7 +198,7 @@
         </Style>
         <Style Selector="TextBlock.rendered.code">
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorCodeSize}" />
             <Setter Property="TextWrapping" Value="NoWrap" />
         </Style>
         <Style Selector="TextBox.block.highlighted:not(:focus)">
@@ -222,15 +224,15 @@
         </Style>
 
         <Style Selector="TextBox.block.h1">
-            <Setter Property="FontSize" Value="28" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorH1Size}" />
             <Setter Property="FontWeight" Value="Bold" />
         </Style>
         <Style Selector="TextBox.block.h2">
-            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorH2Size}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBox.block.h3">
-            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorH3Size}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBox.block.done">
@@ -238,7 +240,7 @@
         </Style>
         <Style Selector="TextBox.block.code">
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorCodeSize}" />
             <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="AcceptsTab" Value="True" />
         </Style>
@@ -283,7 +285,7 @@
 
         <!-- List markers (bullet, number) -->
         <Style Selector="TextBlock.marker">
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}" />
             <Setter Property="Margin" Value="4,4,8,0" />
             <Setter Property="MinWidth" Value="16" />
             <Setter Property="TextAlignment" Value="Right" />
@@ -327,6 +329,7 @@
         <!-- Formulas: the result shows over the cell; its formula only while editing -->
         <Style Selector="TextBox.cell.formula:not(:focus)">
             <Setter Property="Foreground" Value="Transparent" />
+            <Setter Property="TextWrapping" Value="NoWrap" /> <!-- a long hidden formula mustn't make the row tall -->
         </Style>
         <Style Selector="TextBlock.cellResult">
             <Setter Property="Padding" Value="8,5" />
@@ -440,7 +443,7 @@
     <Panel>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <!-- Content column: comfortable reading width, left-aligned like Notion -->
-        <StackPanel Classes="pageColumn" Margin="56,28,56,160" MaxWidth="740" HorizontalAlignment="Center" Spacing="2">
+        <StackPanel Classes="pageColumn" Margin="56,28,56,160" MaxWidth="{DynamicResource PageMaxWidth}" HorizontalAlignment="Center" Spacing="2">
 
             <!-- Above the title: the page icon. Time, timer, favorite and history are in the top bar -->
             <StackPanel Classes="pageHeader" Spacing="2">

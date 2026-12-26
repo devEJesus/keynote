@@ -63,6 +63,7 @@ public partial class ShortcutsViewModel : ViewModelBase
             new("Ctrl+D", "Today's page in the Journal"),
             new("Ctrl+T", "Tasks: every to-do, by due date"),
             new("Ctrl+P", "Projects: each project and where it stands"),
+            new("Ctrl+,", "Settings"),
             new("@fri  @tomorrow", "In a to-do (then a space): its due date; also @today, @next-week, @2027-01-15"),
             new("Ctrl+F", "Find in page (Enter: next, Up: previous, Esc: close)"),
             new("Alt+←  Alt+→", "Back / forward (also the mouse's side buttons)"),

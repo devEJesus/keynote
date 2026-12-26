@@ -1,0 +1,372 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetNote.ViewModels"
+             x:Class="NetNote.Views.SettingsView"
+             x:DataType="vm:MainViewModel">
+
+    <UserControl.Resources>
+        <!-- The choices show their selection themselves (a filled pill, a ring): no Fluent selection bar -->
+        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorFill" Color="Transparent" />
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="ListBox">
+            <Setter Property="AutoScrollToSelectedItem" Value="False" />
+        </Style>
+        <!-- A group of settings on a soft card -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource SoftFillBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="18,6" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <!-- One setting: its name and explanation on the left, the control on the right -->
+        <Style Selector="DockPanel.setting">
+            <Setter Property="Margin" Value="0,10" />
+        </Style>
+        <Style Selector="DockPanel.setting > StackPanel.label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,24,0" />
+        </Style>
+        <Style Selector="TextBlock.name">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.explain">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="Border.rule">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+        <Style Selector="TextBlock.heading">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="0.6" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+            <Setter Property="Margin" Value="4,26,0,8" />
+        </Style>
+
+        <!-- Segmented choice: a row of pills, the chosen one filled -->
+        <Style Selector="ListBox.segmented">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="2" />
+                </ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.segmented ListBoxItem">
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="ListBox.segmented ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PopupBackgroundBrush}" />
+        </Style>
+        <Style Selector="ListBox.segmented ListBoxItem:selected">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <!-- Accent swatches: round, the chosen one ringed -->
+        <Style Selector="ListBox.swatches">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="6" />
+                </ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.swatches ListBoxItem">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.swatches ListBoxItem:selected /template/ ContentPresenter, ListBox.swatches ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.swatches ListBoxItem:selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+
+        <!-- Theme presets: small previews of the app in each -->
+        <Style Selector="ListBox.presets">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                </ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.presets ListBoxItem">
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.presets ListBoxItem:selected /template/ ContentPresenter, ListBox.presets ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.presets ListBoxItem:selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="Button.plain">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="56,28,56,120" MaxWidth="760" HorizontalAlignment="Stretch">
+            <TextBlock Text="Settings" FontSize="36" FontWeight="Bold" Margin="0,48,0,0" />
+
+            <!-- ============ Appearance ============ -->
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="tool" Command="{Binding Settings.ResetAppearanceCommand}"
+                        VerticalAlignment="Bottom" Margin="0,0,0,4" Content="Reset to default" FontSize="12" />
+                <TextBlock Classes="heading" Text="APPEARANCE" />
+            </DockPanel>
+            <Border Classes="card">
+                <StackPanel>
+                    <DockPanel Classes="setting">
+                        <ListBox DockPanel.Dock="Right" Classes="segmented" ItemsSource="{Binding Settings.Themes}"
+                                 SelectedItem="{Binding Settings.SelectedTheme, Mode=TwoWay}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="vm:Choice">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Mode" />
+                            <TextBlock Classes="explain" Text="Light, dark, or follow Windows." />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Classes="rule" />
+
+                    <StackPanel Margin="0,10,0,12" Spacing="8">
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Theme" />
+                            <TextBlock Classes="explain" Text="The colours of pages and the sidebar. Each has a light and a dark version." />
+                        </StackPanel>
+                        <ListBox Classes="presets" ItemsSource="{Binding Settings.Presets}"
+                                 SelectedItem="{Binding Settings.SelectedPreset, Mode=TwoWay}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="vm:Choice">
+                                    <StackPanel Spacing="6">
+                                        <!-- A tiny app: sidebar on the left, a page with lines of text -->
+                                        <Border Height="64" CornerRadius="6" ClipToBounds="True"
+                                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="1">
+                                            <Grid ColumnDefinitions="28,*">
+                                                <Border Background="{Binding PreviewSidebar}" />
+                                                <Border Grid.Column="1" Background="{Binding PreviewPage}" Padding="8,10">
+                                                    <StackPanel Spacing="5">
+                                                        <Border Height="5" Width="44" HorizontalAlignment="Left" CornerRadius="2" Background="{Binding PreviewText}" />
+                                                        <Border Height="3" Width="60" HorizontalAlignment="Left" CornerRadius="1" Background="{Binding PreviewText}" Opacity="0.45" />
+                                                        <Border Height="3" Width="50" HorizontalAlignment="Left" CornerRadius="1" Background="{Binding PreviewText}" Opacity="0.45" />
+                                                        <Border Height="5" Width="16" HorizontalAlignment="Left" CornerRadius="2" Background="{DynamicResource AccentBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Margin="2,0">
+                                            <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Detail}" FontSize="11" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                    <Border Classes="rule" />
+
+                    <DockPanel Classes="setting">
+                        <ListBox DockPanel.Dock="Right" Classes="swatches" ItemsSource="{Binding Settings.Accents}"
+                                 SelectedItem="{Binding Settings.SelectedAccent, Mode=TwoWay}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="vm:Choice">
+                                    <Ellipse Width="22" Height="22" Fill="{Binding Swatch}" ToolTip.Tip="{Binding Label}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Accent colour" />
+                            <TextBlock Classes="explain" Text="Selection, checkboxes, links and buttons." />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ============ Editor ============ -->
+            <TextBlock Classes="heading" Text="EDITOR" />
+            <Border Classes="card">
+                <StackPanel>
+                    <DockPanel Classes="setting">
+                        <ListBox DockPanel.Dock="Right" Classes="segmented" ItemsSource="{Binding Settings.Fonts}"
+                                 SelectedItem="{Binding Settings.SelectedFont, Mode=TwoWay}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="vm:Choice">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Font" />
+                            <TextBlock Classes="explain" Text="For the text of pages." />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Classes="rule" />
+                    <DockPanel Classes="setting">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <Slider Width="180" Minimum="{Binding Settings.MinTextSize}" Maximum="{Binding Settings.MaxTextSize}"
+                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                    Value="{Binding Settings.TextSize, Mode=TwoWay}" />
+                            <TextBlock Text="{Binding Settings.TextSizeLabel}" Width="40" VerticalAlignment="Center" FontSize="13" />
+                        </StackPanel>
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Text size" />
+                            <TextBlock Classes="explain" Text="Headings and code grow with it." />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Classes="rule" />
+                    <DockPanel Classes="setting">
+                        <ListBox DockPanel.Dock="Right" Classes="segmented" ItemsSource="{Binding Settings.Widths}"
+                                 SelectedItem="{Binding Settings.SelectedWidth, Mode=TwoWay}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="vm:Choice">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Page width" />
+                            <TextBlock Classes="explain" Text="How wide the text column is. Full uses the whole window." />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ============ Startup ============ -->
+            <TextBlock Classes="heading" Text="STARTUP" />
+            <Border Classes="card">
+                <DockPanel Classes="setting">
+                    <ListBox DockPanel.Dock="Right" Classes="segmented" ItemsSource="{Binding Settings.StartViews}"
+                             SelectedItem="{Binding Settings.SelectedStartView, Mode=TwoWay}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="vm:Choice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Classes="label">
+                        <TextBlock Classes="name" Text="Open at start" />
+                        <TextBlock Classes="explain" Text="The page you had open, today's Journal page, or your projects." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ============ Data ============ -->
+            <TextBlock Classes="heading" Text="DATA &amp; BACKUPS" />
+            <Border Classes="card">
+                <StackPanel>
+                    <DockPanel Classes="setting">
+                        <ListBox DockPanel.Dock="Right" Classes="segmented" ItemsSource="{Binding Settings.BackupFrequencies}"
+                                 SelectedItem="{Binding Settings.SelectedBackupFrequency, Mode=TwoWay}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="vm:Choice">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Automatic backups" />
+                            <TextBlock Classes="explain" Text="{Binding Settings.BackupStatus}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Classes="rule" />
+                    <DockPanel Classes="setting">
+                        <NumericUpDown DockPanel.Dock="Right" Width="130" Minimum="1" Maximum="365" Increment="1" FormatString="0"
+                                       Value="{Binding Settings.BackupsToKeep, Mode=TwoWay}" VerticalAlignment="Center" />
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Backups to keep" />
+                            <TextBlock Classes="explain" Text="Older ones are removed." />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Classes="rule" />
+                    <DockPanel Classes="setting">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                            <Button Classes="plain" Content="Back up now" Command="{Binding Settings.BackUpNowCommand}" />
+                            <Button Classes="plain" Content="Open backups" Command="{Binding Settings.OpenBackupsFolderCommand}" />
+                        </StackPanel>
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Back up" />
+                            <TextBlock Classes="explain" Text="Before a big change, make one yourself." />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Classes="rule" />
+                    <DockPanel Classes="setting">
+                        <Button DockPanel.Dock="Right" Classes="plain" Content="Open folder" Command="{Binding Settings.OpenDataFolderCommand}" />
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Data folder" />
+                            <TextBlock Classes="explain" Text="{Binding Settings.DataFolder}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Classes="rule" />
+                    <DockPanel Classes="setting">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                            <Button Classes="plain" Content="Export all..." Command="{Binding Settings.ExportAllCommand}" />
+                            <Button Classes="plain" Content="Import folder..." Command="{Binding Sidebar.ImportCommand}" />
+                            <Button Classes="plain" Content="Import Notion..." Command="{Binding Sidebar.ImportNotionCommand}"
+                                    ToolTip.Tip="In Notion: Settings, Export all workspace content, format Markdown &amp; CSV" />
+                        </StackPanel>
+                        <StackPanel Classes="label">
+                            <TextBlock Classes="name" Text="Markdown" />
+                            <TextBlock Classes="explain" Text="Every page as Markdown files; bring in Markdown or a Notion export." />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ============ About ============ -->
+            <TextBlock Classes="heading" Text="ABOUT" />
+            <Border Classes="card">
+                <DockPanel Classes="setting">
+                    <Button DockPanel.Dock="Right" Classes="plain" Content="Check for updates" Command="{Binding Updates.CheckCommand}">
+                        <Button.CommandParameter>
+                            <x:Boolean>True</x:Boolean>
+                        </Button.CommandParameter>
+                    </Button>
+                    <StackPanel Classes="label" Orientation="Horizontal" Spacing="12">
+                        <Image Source="/Assets/netnote.png" Width="32" Height="32" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Classes="name" Text="NetNote" FontWeight="SemiBold" />
+                            <TextBlock Classes="explain" Text="{Binding Updates.VersionText}" />
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

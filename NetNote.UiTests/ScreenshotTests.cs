@@ -121,6 +121,37 @@ public class ScreenshotTests
         await app.SettleAsync();
         app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-shortcuts.png"), PngBitmapEncoderOptions.Default);
         app.Main.Shortcuts.ToggleCommand.Execute(null);
+
+        app.Main.ShowSettingsCommand.Execute(null);
+        await app.SettleAsync();
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-settings.png"), PngBitmapEncoderOptions.Default);
+
+        // The page in two other themes (the real theme service; the defaults again afterwards)
+        var theme = new NetNote.Settings.ThemeService();
+        try
+        {
+            app.Main.Sidebar.OnPageClicked(); // back to the page, as a click in the sidebar does
+            await app.SettleAsync();
+            theme.Apply(new NetNote.Settings.AppSettings
+            {
+                Theme = NetNote.Settings.AppTheme.Light, Preset = NetNote.Settings.ThemePreset.Paper,
+                Accent = NetNote.Settings.AccentColor.Amber, Font = NetNote.Settings.EditorFont.Serif
+            });
+            await app.SettleAsync();
+            app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-paper.png"), PngBitmapEncoderOptions.Default);
+
+            theme.Apply(new NetNote.Settings.AppSettings
+            {
+                Theme = NetNote.Settings.AppTheme.Dark, Preset = NetNote.Settings.ThemePreset.Nord, Accent = NetNote.Settings.AccentColor.Blue
+            });
+            await app.SettleAsync();
+            app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-nord.png"), PngBitmapEncoderOptions.Default);
+        }
+        finally
+        {
+            theme.Apply(new NetNote.Settings.AppSettings());
+            Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Default;
+        }
     }
 
     private static string FindRepository()

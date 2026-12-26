@@ -40,6 +40,11 @@ public partial class SidebarViewModel : ViewModelBase, IPageDropHandler
     /// </summary>
     public Func<Task> SaveOpenPageAsync { get; set; } = () => Task.CompletedTask;
 
+    /// <summary>A page in the tree was clicked (even the selected one): the main area should show it.</summary>
+    public event Action? PageClicked;
+
+    public void OnPageClicked() => PageClicked?.Invoke();
+
     /// <summary>Makes a page a project (set by the main window, which also updates the open page).</summary>
     public Func<Guid, Task> MakeProjectAsync { get; set; } = _ => Task.CompletedTask;
 

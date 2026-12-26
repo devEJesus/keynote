@@ -9,10 +9,42 @@ public enum AppTheme
     Dark
 }
 
+/// <summary>A set of surface and text colours (each with a light and a dark version).</summary>
+public enum ThemePreset { Default, Paper, Nord, HighContrast }
+
+/// <summary>The one colour that marks what's active: selection, checkboxes, links, buttons.</summary>
+public enum AccentColor { Indigo, Blue, Green, Rose, Amber, Slate }
+
+public enum EditorFont { Sans, Serif, Mono }
+
+/// <summary>How wide the page's text column is.</summary>
+public enum PageWidth { Narrow, Normal, Wide, Full }
+
+/// <summary>What the app shows when it starts.</summary>
+public enum StartView { LastPage, Today, Projects }
+
+public enum BackupFrequency { Daily, Weekly, Off }
+
 /// <summary>Per-device preferences, kept in settings.json (not in the database: they're not synced).</summary>
 public sealed record AppSettings
 {
     public AppTheme Theme { get; init; } = AppTheme.System;
+    public ThemePreset Preset { get; init; } = ThemePreset.Default;
+    public AccentColor Accent { get; init; } = AccentColor.Indigo;
+
+    public EditorFont Font { get; init; } = EditorFont.Sans;
+
+    /// <summary>The size of body text in pages, in points; headings scale with it.</summary>
+    public double TextSize { get; init; } = DefaultTextSize;
+
+    public PageWidth Width { get; init; } = PageWidth.Normal;
+
+    public StartView StartWith { get; init; } = StartView.LastPage;
+
+    public BackupFrequency Backups { get; init; } = BackupFrequency.Daily;
+
+    /// <summary>How many automatic backups to keep (older ones are removed).</summary>
+    public int BackupsToKeep { get; init; } = 7;
 
     /// <summary>Where the window was when the app was closed; null on the first start (the OS decides).</summary>
     public WindowPlacement? Window { get; init; }
@@ -22,6 +54,10 @@ public sealed record AppSettings
 
     /// <summary>The page that was open when the app was closed; reopened at startup.</summary>
     public Guid? LastPageId { get; init; }
+
+    public const double DefaultTextSize = 15;
+    public const double MinTextSize = 13;
+    public const double MaxTextSize = 20;
 }
 
 /// <summary>Size in device-independent pixels, position in screen pixels (as Avalonia reports them).</summary>

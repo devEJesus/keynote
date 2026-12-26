@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using NetNote.Core.Models;
 using NetNote.Core.Services;
 using NetNote.Dialogs;
+using NetNote.Settings;
 
 namespace NetNote.ViewModels;
 
@@ -11,6 +12,8 @@ namespace NetNote.ViewModels;
 /// ViewModel for the main window. Owns the sidebar and the search box, and opens an editor
 /// for whichever page is selected in the sidebar.
 /// </summary>
+public enum MainView { Page, Tasks, Projects, Settings }
+
 public partial class MainViewModel : ViewModelBase
 {
     private readonly BlockService _blocks;
@@ -25,35 +28,43 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>The tasks view (Ctrl+T): every to-do, by due date.</summary>
     public TasksViewModel Tasks { get; }
 
-    /// <summary>True while the tasks view fills the main area instead of a page.</summary>
+    /// <summary>What fills the main area: the open page, or one of the views.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsEditor), nameof(ShowsNothing))]
-    public partial bool ShowsTasks { get; private set; }
+    [NotifyPropertyChangedFor(nameof(ShowsTasks), nameof(ShowsProjects), nameof(ShowsSettings), nameof(ShowsEditor), nameof(ShowsNothing))]
+    public partial MainView View { get; private set; }
+
+    public bool ShowsTasks => View == MainView.Tasks;
+    public bool ShowsProjects => View == MainView.Projects;
+    public bool ShowsSettings => View == MainView.Settings;
 
     /// <summary>The projects view (Ctrl+P): every project and where it stands.</summary>
     public ProjectsViewModel Projects { get; }
 
-    /// <summary>True while the projects view fills the main area instead of a page.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsEditor), nameof(ShowsNothing))]
-    public partial bool ShowsProjects { get; private set; }
+    public bool ShowsEditor => Editor is not null && View == MainView.Page;
+    public bool ShowsNothing => Editor is null && View == MainView.Page;
 
-    public bool ShowsEditor => Editor is not null && !ShowsTasks && !ShowsProjects;
-    public bool ShowsNothing => Editor is null && !ShowsTasks && !ShowsProjects;
+    /// <summary>What to show at startup (from the settings).</summary>
+    public StartView StartWith { get; set; } = StartView.LastPage;
+
+    [RelayCommand]
+    private void ShowSettings()
+    {
+        _ = FlushAsync();
+        Settings.Refresh();
+        View = MainView.Settings;
+    }
 
     [RelayCommand]
     private async Task ShowTasksAsync()
     {
-        ShowsProjects = false;
-        ShowsTasks = true;
+        View = MainView.Tasks;
         await Tasks.LoadCommand.ExecuteAsync(null);
     }
 
     [RelayCommand]
     private async Task ShowProjectsAsync()
     {
-        ShowsTasks = false;
-        ShowsProjects = true;
+        View = MainView.Projects;
         await FlushAsync(); // what was just typed in the open page counts
         await Projects.LoadCommand.ExecuteAsync(null);
     }
@@ -79,15 +90,14 @@ public partial class MainViewModel : ViewModelBase
     // A project clicked in the projects view: its page
     private async Task OpenProjectAsync(Guid pageId)
     {
-        ShowsProjects = false;
+        View = MainView.Page;
         await OpenPageAsync(pageId);
     }
 
     // A task clicked in the tasks view or a Journal day: its page, at that to-do
     private async Task OpenTaskAsync(TaskItem task)
     {
-        ShowsTasks = false;
-        ShowsProjects = false;
+        View = MainView.Page;
         await OpenSearchResultAsync(new SearchResult(task.Block.PageId, task.Block.Id, task.PageTitle, ""));
     }
 
@@ -138,6 +148,7 @@ public partial class MainViewModel : ViewModelBase
         Sidebar = sidebar;
         Sidebar.SaveOpenPageAsync = FlushAsync;
         Sidebar.MakeProjectAsync = MakeProjectAsync;
+        Sidebar.PageClicked += () => View = MainView.Page;
         Settings = settings;
         Settings.SaveOpenPageAsync = FlushAsync;
         Search = new SearchViewModel(search, OpenSearchResultAsync, GetRecentPages);
@@ -160,8 +171,21 @@ public partial class MainViewModel : ViewModelBase
         await Sidebar.LoadCommand.ExecuteAsync(null);
         await Timer.LoadCommand.ExecuteAsync(null); // a timer left running keeps running
         _ = Updates.CheckCommand.ExecuteAsync(false); // in the background: the app is usable meanwhile
-        if (lastPageId is { } id)
-            await Sidebar.RevealAsync(id);
+        switch (StartWith)
+        {
+            case StartView.Today:
+                await Sidebar.OpenTodayCommand.ExecuteAsync(null);
+                break;
+            case StartView.Projects:
+                if (lastPageId is { } last)
+                    await Sidebar.RevealAsync(last); // Back goes to it
+                await ShowProjectsAsync();
+                break;
+            default:
+                if (lastPageId is { } id)
+                    await Sidebar.RevealAsync(id);
+                break;
+        }
     }
 
     /// <summary>Saves pending edits of the open page. Called before the app closes.</summary>
@@ -172,8 +196,7 @@ public partial class MainViewModel : ViewModelBase
         if (e.PropertyName != nameof(SidebarViewModel.SelectedPage))
             return;
 
-        ShowsTasks = false;
-        ShowsProjects = false;
+        View = MainView.Page;
 
         var previousId = Editor?.Page.Id;
         if (Editor is { } previous)
@@ -263,7 +286,11 @@ public partial class MainViewModel : ViewModelBase
     private Task OpenPageNodeAsync(PageNodeViewModel page) => OpenPageAsync(page.Id);
 
     // A link to another page was clicked
-    private Task OpenPageAsync(Guid pageId) => Sidebar.RevealAsync(pageId);
+    private Task OpenPageAsync(Guid pageId)
+    {
+        View = MainView.Page; // also when it's the page already open, behind a view
+        return Sidebar.RevealAsync(pageId);
+    }
 
     private async Task OpenSearchResultAsync(SearchResult result)
     {

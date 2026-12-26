@@ -1,7 +1,7 @@
 namespace NetNote.Settings;
 
-/// <summary>Switches the app between light and dark. Keeps Avalonia's Application out of the ViewModels.</summary>
+/// <summary>Applies the appearance settings (theme, colours, editor font). Keeps Avalonia's Application out of the ViewModels.</summary>
 public interface IThemeService
 {
-    void Apply(AppTheme theme);
+    void Apply(AppSettings settings);
 }

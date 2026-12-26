@@ -122,6 +122,7 @@ public class ExportTests
 
         Assert.True(await db.Backup.BackUpIfDueAsync());
         Assert.False(await db.Backup.BackUpIfDueAsync()); // today's exists already
+        Assert.False(await db.Backup.BackUpIfDueAsync(everyDays: 7));
 
         for (var i = 0; i < 9; i++)
             await db.Backup.BackUpNowAsync();

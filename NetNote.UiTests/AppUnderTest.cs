@@ -29,6 +29,9 @@ public sealed class AppUnderTest : IAsyncDisposable
 
     private readonly ServiceProvider _viewModels;
 
+    /// <summary>The app's services and ViewModels in this test (fakes included).</summary>
+    public IServiceProvider Services => _viewModels;
+
     private AppUnderTest(TestDatabase db)
     {
         Db = db;

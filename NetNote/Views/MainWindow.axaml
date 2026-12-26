@@ -25,6 +25,7 @@
         <KeyBinding Gesture="Ctrl+D" Command="{Binding Sidebar.OpenTodayCommand}" />
         <KeyBinding Gesture="Ctrl+T" Command="{Binding ShowTasksCommand}" />
         <KeyBinding Gesture="Ctrl+P" Command="{Binding ShowProjectsCommand}" />
+        <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding ShowSettingsCommand}" />
         <KeyBinding Gesture="Ctrl+F" Command="{Binding Editor.Find.OpenCommand, FallbackValue={x:Null}}" />
         <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}" />
         <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}" />
@@ -231,44 +232,12 @@
 
                 <!-- At the bottom: settings and the shortcuts overview -->
                 <StackPanel DockPanel.Dock="Bottom" Spacing="1" Margin="0,4,0,10">
-                    <Button Classes="navItem">
+                    <Button Classes="navItem" Classes.active="{Binding ShowsSettings}" Command="{Binding ShowSettingsCommand}">
                         <DockPanel>
                             <TextBlock Classes="icon" DockPanel.Dock="Left" Text="&#xE713;" />
+                            <TextBlock Classes="hint" DockPanel.Dock="Right" Text="Ctrl+," />
                             <TextBlock Text="Settings" />
                         </DockPanel>
-                        <Button.Flyout>
-                            <MenuFlyout Placement="RightEdgeAlignedBottom">
-                                <MenuItem Header="Theme">
-                                    <MenuItem Header="System" ToggleType="Radio" GroupName="theme"
-                                              IsChecked="{Binding Settings.IsSystemTheme, Mode=OneWay}"
-                                              Command="{Binding Settings.SetThemeCommand}"
-                                              CommandParameter="{x:Static settings:AppTheme.System}" />
-                                    <MenuItem Header="Light" ToggleType="Radio" GroupName="theme"
-                                              IsChecked="{Binding Settings.IsLightTheme, Mode=OneWay}"
-                                              Command="{Binding Settings.SetThemeCommand}"
-                                              CommandParameter="{x:Static settings:AppTheme.Light}" />
-                                    <MenuItem Header="Dark" ToggleType="Radio" GroupName="theme"
-                                              IsChecked="{Binding Settings.IsDarkTheme, Mode=OneWay}"
-                                              Command="{Binding Settings.SetThemeCommand}"
-                                              CommandParameter="{x:Static settings:AppTheme.Dark}" />
-                                </MenuItem>
-                                <Separator />
-                                <MenuItem Header="Export all pages to Markdown..." Command="{Binding Settings.ExportAllCommand}" />
-                                <MenuItem Header="Import Markdown folder..." Command="{Binding Sidebar.ImportCommand}" />
-                                <MenuItem Header="Import from Notion (.zip)..." Command="{Binding Sidebar.ImportNotionCommand}"
-                                          ToolTip.Tip="In Notion: Settings, Export all workspace content (or a page's ... menu, Export), format Markdown &amp; CSV" />
-                                <Separator />
-                                <MenuItem Header="Back up now" Command="{Binding Settings.BackUpNowCommand}" />
-                                <MenuItem Header="Open backups folder" Command="{Binding Settings.OpenBackupsFolderCommand}" />
-                                <Separator />
-                                <MenuItem Header="Check for updates" Command="{Binding Updates.CheckCommand}">
-                                    <MenuItem.CommandParameter>
-                                        <x:Boolean>True</x:Boolean>
-                                    </MenuItem.CommandParameter>
-                                </MenuItem>
-                                <MenuItem Header="{Binding Updates.VersionText}" IsEnabled="False" />
-                            </MenuFlyout>
-                        </Button.Flyout>
                     </Button>
                     <Button Classes="navItem" Command="{Binding Shortcuts.ToggleCommand}" ToolTip.Tip="Ctrl+/ or F1">
                         <DockPanel>
@@ -444,6 +413,8 @@
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                 <TextBlock Text="Projects" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13" IsVisible="{Binding ShowsProjects}"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock Text="Settings" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13" IsVisible="{Binding ShowsSettings}"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
             </DockPanel>
         </Border>
 
@@ -481,6 +452,11 @@
             <!-- Projects (Ctrl+P): each project and where it stands -->
             <Panel IsVisible="{Binding ShowsProjects}">
                 <views:ProjectsView DataContext="{Binding Projects}" />
+            </Panel>
+
+            <!-- Settings (Ctrl+,) -->
+            <Panel IsVisible="{Binding ShowsSettings}">
+                <views:SettingsView />
             </Panel>
         </Panel>
 

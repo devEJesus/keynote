@@ -69,7 +69,7 @@ public partial class App : Application
         Task.Run(() => migrations.RunAsync()).GetAwaiter().GetResult();
 
         // The saved theme, before the window opens (so it doesn't flash in the other theme)
-        Services.GetRequiredService<IThemeService>().Apply(Services.GetRequiredService<ISettingsStore>().Current.Theme);
+        Services.GetRequiredService<IThemeService>().Apply(Services.GetRequiredService<ISettingsStore>().Current);
 
         // Errors from commands (e.g. a failed database call) end up here instead of crashing the app
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;
@@ -88,6 +88,7 @@ public partial class App : Application
             desktop.MainWindow = mainWindow;
 
             // Load the page tree and reopen the last page; the window shows immediately and fills in when ready
+            mainViewModel.StartWith = settings.Current.StartWith;
             mainViewModel.StartCommand.Execute(settings.Current.LastPageId);
         }
 
@@ -106,6 +107,8 @@ public partial class App : Application
         e.Cancel = true;
         try
         {
+            await mainViewModel.Settings.FlushAsync(); // a settings change still waiting to be saved
+
             // Read the window's layout now, while it's still open
             var settings = Services.GetRequiredService<ISettingsStore>();
             var updated = WindowLayout.Capture(window, settings.Current) with { LastPageId = mainViewModel.CurrentPageId };
@@ -125,7 +128,12 @@ public partial class App : Application
     {
         try
         {
-            await Task.Run(() => backup.BackUpIfDueAsync());
+            var settings = Services.GetRequiredService<ISettingsStore>().Current;
+            if (settings.Backups != BackupFrequency.Off)
+            {
+                var everyDays = settings.Backups == BackupFrequency.Weekly ? 7 : 1;
+                await Task.Run(() => backup.BackUpIfDueAsync(everyDays, settings.BackupsToKeep));
+            }
 
             // Then remove image files that nothing refers to: not the database, its history, or any backup
             await Task.Run(() => Services.GetRequiredService<FileCleanupService>().DeleteUnusedAsync());

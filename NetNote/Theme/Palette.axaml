@@ -36,6 +36,8 @@
             <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#4338CA" />
             <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorFill" Color="#4F46E5" />
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#4F46E5" />
+            <SolidColorBrush x:Key="SliderTrackValueFill" Color="#4F46E5" />
+            <SolidColorBrush x:Key="SliderThumbBackground" Color="#4F46E5" />
             <SolidColorBrush x:Key="TextControlElevationBorderBrushFocused" Color="#4F46E5" />
             <SolidColorBrush x:Key="ListViewItemSelectionIndicatorFill" Color="#4F46E5" />
             <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#E8E8E5" />
@@ -96,6 +98,8 @@
             <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#7C75F2" />
             <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorFill" Color="#8B85F7" />
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8B85F7" />
+            <SolidColorBrush x:Key="SliderTrackValueFill" Color="#8B85F7" />
+            <SolidColorBrush x:Key="SliderThumbBackground" Color="#8B85F7" />
             <SolidColorBrush x:Key="TextControlElevationBorderBrushFocused" Color="#8B85F7" />
             <SolidColorBrush x:Key="ListViewItemSelectionIndicatorFill" Color="#8B85F7" />
             <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#2E2E2E" />
@@ -130,6 +134,15 @@
             <SolidColorBrush x:Key="FormulaErrorBrush" Color="#FF8A80" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
+
+    <!-- The editor's text and page width; the theme service replaces them with the user's settings -->
+    <x:Double x:Key="EditorFontSize">15</x:Double>
+    <x:Double x:Key="EditorH1Size">28</x:Double>
+    <x:Double x:Key="EditorH2Size">22</x:Double>
+    <x:Double x:Key="EditorH3Size">18</x:Double>
+    <x:Double x:Key="EditorCodeSize">13</x:Double>
+    <x:Double x:Key="EditorLineMinHeight">28</x:Double>
+    <x:Double x:Key="PageMaxWidth">740</x:Double>
 
     <!-- Icons: Windows' own icon font (Windows 11; the older one on Windows 10 has the same glyphs) -->
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>

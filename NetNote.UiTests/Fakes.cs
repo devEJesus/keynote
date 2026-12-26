@@ -59,7 +59,8 @@ public sealed class FakeSettings : ISettingsStore
 
 public sealed class FakeTheme : IThemeService
 {
-    public void Apply(AppTheme theme) { }
+    public AppSettings? Applied { get; private set; }
+    public void Apply(AppSettings settings) => Applied = settings;
 }
 
 /// <summary>Never finds an update (tests don't go online).</summary>
