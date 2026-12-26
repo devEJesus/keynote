@@ -183,6 +183,33 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         await RefreshProjectAsync();
     }
 
+    // Edits come in bursts (and some save after they're recorded): count again once they've settled
+    private const int ProjectRefreshDelayMs = 400;
+    private CancellationTokenSource? _projectRefresh;
+
+    private void ScheduleProjectRefresh()
+    {
+        if (Project is null)
+            return;
+
+        _projectRefresh?.Cancel();
+        var cts = _projectRefresh = new CancellationTokenSource();
+        _ = RefreshAfterDelayAsync(cts.Token);
+
+        async Task RefreshAfterDelayAsync(CancellationToken ct)
+        {
+            try
+            {
+                await Task.Delay(ProjectRefreshDelayMs, ct);
+                await FlushAsync(); // the text of a new to-do counts too
+                await RefreshProjectAsync();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
     /// <summary>The project's numbers again (a to-do ticked, time logged...). Nothing when the page isn't one.</summary>
     public async Task RefreshProjectAsync()
     {
@@ -1356,6 +1383,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     {
         EndTyping();
         _history.Record(new UndoAction(undo, redo));
+        ScheduleProjectRefresh(); // a to-do added, removed, ticked, dated...
     }
 
     /// <summary>A block's type or props changed (e.g. "/" menu, a Markdown shortcut, a checkbox).</summary>
@@ -1419,6 +1447,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     private Task UndoAsync() => RunBusyAsync(() =>
     {
         EndTyping(); // Ctrl+Z right after typing undoes that typing
+        ScheduleProjectRefresh();
         return _history.UndoAsync();
     });
 
@@ -1426,6 +1455,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     private Task RedoAsync() => RunBusyAsync(() =>
     {
         EndTyping();
+        ScheduleProjectRefresh();
         return _history.RedoAsync();
     });
 }

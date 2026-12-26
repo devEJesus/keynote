@@ -507,6 +507,7 @@
                             <!-- Deadline -->
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <CalendarDatePicker Classes="deadline" SelectedDate="{Binding Deadline, Mode=TwoWay}"
+                                                    SelectedDateFormat="Custom" CustomDateFormatString="MMM d, yyyy"
                                                     PlaceholderText="Deadline" ToolTip.Tip="Deadline" />
                                 <TextBlock Classes="stripText" Classes.warn="{Binding Row.IsLate, FallbackValue=False}"
                                            Text="{Binding Row.DeadlineText, FallbackValue={x:Null}}" />

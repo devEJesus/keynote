@@ -35,6 +35,16 @@ public class ProjectsTests
         await app.Editor.Blocks[0].SaveCheckedCommand.ExecuteAsync(null);
         await app.WaitUntilAsync(() => app.Editor.Project?.Row?.ProgressText == "1 of 2 to-dos");
 
+        // Undo puts the tick back; the strip follows
+        await app.Editor.UndoCommand.ExecuteAsync(null);
+        await app.WaitUntilAsync(() => app.Editor.Project?.Row?.ProgressText == "0 of 2 to-dos");
+
+        // A to-do typed in the page counts once it's a to-do
+        await app.Editor.AddBlockCommand.ExecuteAsync(null);
+        await app.SettleAsync();
+        await app.TypeAsync("[] ship it");
+        await app.WaitUntilAsync(() => app.Editor.Project?.Row?.ProgressText == "0 of 3 to-dos");
+
         // Status and budget are saved
         await app.Editor.Project.SetStatusCommand.ExecuteAsync(ProjectStatus.OnHold);
         app.Editor.Project.BudgetInput = "10h";
