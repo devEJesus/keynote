@@ -607,8 +607,8 @@
                                                                 <Popup IsOpen="{Binding IsSlashMenuOpen}"
                                                                        PlacementTarget="{Binding #BlockText}"
                                                                        Placement="BottomEdgeAlignedLeft">
-                                                                    <ContentPresenter Content="{Binding SlashMenuPart}">
-                                                                        <ContentPresenter.ContentTemplate>
+                                                                    <ContentControl Content="{Binding SlashMenuPart}">
+                                                                        <ContentControl.ContentTemplate>
                                                                             <DataTemplate DataType="vm:BlockViewModel">
                                                                                 <Border Classes="slashMenu">
                                                                                     <ScrollViewer MaxHeight="320">
@@ -631,15 +631,15 @@
                                                                                     </ScrollViewer>
                                                                                 </Border>
                                                                             </DataTemplate>
-                                                                        </ContentPresenter.ContentTemplate>
-                                                                    </ContentPresenter>
+                                                                        </ContentControl.ContentTemplate>
+                                                                    </ContentControl>
                                                                 </Popup>
                                                                 <!-- "[[" page picker: pages whose title matches what's typed after it -->
                                                                 <Popup IsOpen="{Binding IsLinkMenuOpen}"
                                                                        PlacementTarget="{Binding #BlockText}"
                                                                        Placement="BottomEdgeAlignedLeft">
-                                                                    <ContentPresenter Content="{Binding LinkMenuPart}">
-                                                                        <ContentPresenter.ContentTemplate>
+                                                                    <ContentControl Content="{Binding LinkMenuPart}">
+                                                                        <ContentControl.ContentTemplate>
                                                                             <DataTemplate DataType="vm:BlockViewModel">
                                                                                 <Border Classes="slashMenu">
                                                                                     <ScrollViewer MaxHeight="320">
@@ -660,8 +660,8 @@
                                                                                     </ScrollViewer>
                                                                                 </Border>
                                                                             </DataTemplate>
-                                                                        </ContentPresenter.ContentTemplate>
-                                                                    </ContentPresenter>
+                                                                        </ContentControl.ContentTemplate>
+                                                                    </ContentControl>
                                                                 </Popup>
                                                         </Panel>
                                                     </DataTemplate>
