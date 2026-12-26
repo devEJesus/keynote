@@ -69,6 +69,33 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
             r.PageTitle, r.PageIcon)).ToList();
     }
 
+    public async Task<IReadOnlyList<TaskItem>> GetTasksInTreeAsync(Guid pageId, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        var rows = await connection.QueryAsync<TaskRow>(
+            """
+            WITH RECURSIVE tree(id) AS (
+                SELECT id FROM pages WHERE id = @Id AND deleted_at IS NULL
+                UNION ALL
+                SELECT p.id FROM pages p JOIN tree t ON p.parent_id = t.id WHERE p.deleted_at IS NULL
+            )
+            SELECT b.id AS Id, b.page_id AS PageId, b.parent_block_id AS ParentBlockId, b.type AS Type,
+                   b.content AS Content, b.props AS Props, b.sort_key AS SortKey, b.device_id AS DeviceId,
+                   b.created_at AS CreatedAt, b.updated_at AS UpdatedAt, b.deleted_at AS DeletedAt,
+                   p.title AS PageTitle, p.icon AS PageIcon
+            FROM blocks b JOIN pages p ON p.id = b.page_id
+            WHERE b.type = 'Todo' AND b.deleted_at IS NULL AND b.page_id IN (SELECT id FROM tree)
+            ORDER BY p.title COLLATE NOCASE, b.sort_key
+            """,
+            new { Id = pageId, ct }).ConfigureAwait(false);
+
+        return rows.Select(r => new TaskItem(
+            new Block(r.Id, r.PageId, r.ParentBlockId, r.Type, r.Content, r.Props, r.SortKey, r.DeviceId,
+                r.CreatedAt, r.UpdatedAt, r.DeletedAt),
+            r.PageTitle, r.PageIcon)).ToList();
+    }
+
     // Internal, not private: Dapper.AOT generates code that needs to see it
     internal sealed class TaskRow
     {

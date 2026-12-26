@@ -24,6 +24,7 @@
         <KeyBinding Gesture="Ctrl+K" Command="{Binding Search.OpenCommand}" />
         <KeyBinding Gesture="Ctrl+D" Command="{Binding Sidebar.OpenTodayCommand}" />
         <KeyBinding Gesture="Ctrl+T" Command="{Binding ShowTasksCommand}" />
+        <KeyBinding Gesture="Ctrl+P" Command="{Binding ShowProjectsCommand}" />
         <KeyBinding Gesture="Ctrl+F" Command="{Binding Editor.Find.OpenCommand, FallbackValue={x:Null}}" />
         <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}" />
         <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}" />
@@ -115,6 +116,13 @@
                             <TextBlock Classes="icon" DockPanel.Dock="Left" Text="&#xE73A;" />
                             <TextBlock Classes="hint" DockPanel.Dock="Right" Text="Ctrl+T" />
                             <TextBlock Text="Tasks" />
+                        </DockPanel>
+                    </Button>
+                    <Button Classes="navItem" Classes.active="{Binding ShowsProjects}" Command="{Binding ShowProjectsCommand}">
+                        <DockPanel>
+                            <TextBlock Classes="icon" DockPanel.Dock="Left" Text="&#xE821;" />
+                            <TextBlock Classes="hint" DockPanel.Dock="Right" Text="Ctrl+P" />
+                            <TextBlock Text="Projects" />
                         </DockPanel>
                     </Button>
                     <Button Classes="navItem" Command="{Binding Timer.LoadReportCommand}">
@@ -350,6 +358,9 @@
                         <TextBlock Classes="icon" Text="&#xE712;" />
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="{Binding Editor.ProjectMenuText, FallbackValue={x:Null}}"
+                                          Command="{Binding Editor.ToggleProjectCommand, FallbackValue={x:Null}}" />
+                                <Separator />
                                 <MenuItem Header="Duplicate" Command="{Binding Sidebar.DuplicatePageCommand}" />
                                 <MenuItem Header="Save as template" Command="{Binding Sidebar.SaveAsTemplateCommand}" />
                                 <MenuItem Header="Export to Markdown..." Command="{Binding Sidebar.ExportPageCommand}" />
@@ -389,6 +400,8 @@
                 </StackPanel>
                 <TextBlock Text="Tasks" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13" IsVisible="{Binding ShowsTasks}"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock Text="Projects" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13" IsVisible="{Binding ShowsProjects}"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
             </DockPanel>
         </Border>
 
@@ -421,6 +434,11 @@
             <!-- Tasks (Ctrl+T): every to-do, by due date -->
             <Panel IsVisible="{Binding ShowsTasks}">
                 <views:TasksView DataContext="{Binding Tasks}" />
+            </Panel>
+
+            <!-- Projects (Ctrl+P): each project and where it stands -->
+            <Panel IsVisible="{Binding ShowsProjects}">
+                <views:ProjectsView DataContext="{Binding Projects}" />
             </Panel>
         </Panel>
 

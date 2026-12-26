@@ -48,6 +48,7 @@ public partial class App : Application
         services.AddSingleton<FileCleanupService>();
         services.AddSingleton<TimeService>();
         services.AddSingleton<TaskService>();
+        services.AddSingleton<ProjectService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();

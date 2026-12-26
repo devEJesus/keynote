@@ -39,7 +39,7 @@ public sealed class AppUnderTest : IAsyncDisposable
                  {
                      typeof(PageService), typeof(BlockService), typeof(SearchService), typeof(ExportService),
                      typeof(BackupService), typeof(TemplateService), typeof(ImportService), typeof(HistoryService),
-                     typeof(TimeService), typeof(TaskService), typeof(IClock)
+                     typeof(TimeService), typeof(TaskService), typeof(ProjectService), typeof(IClock)
                  })
             services.AddSingleton(type, db.Services.GetRequiredService(type));
         services.AddSingleton<IDialogService>(Dialogs);

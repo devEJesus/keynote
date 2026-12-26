@@ -1084,6 +1084,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
         var after = CaptureState();
         _editor.RecordStateChange(this, after with { IsChecked = !isChecked }, after);
+        await _editor.RefreshProjectAsync();
     }
 }
 

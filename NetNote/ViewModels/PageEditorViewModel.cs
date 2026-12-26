@@ -67,9 +67,10 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
 
     public PageEditorViewModel(
         BlockService blocks, PageService pages, HistoryService pageHistory, TimeService time, TaskService tasks,
-        TimeTrackerViewModel timer, IDialogService dialogs, IClipboardService clipboard, PageNodeViewModel page,
-        Func<Guid, Task> openPage, Func<TaskItem, Task> openTask)
+        ProjectService projects, TimeTrackerViewModel timer, IDialogService dialogs, IClipboardService clipboard,
+        PageNodeViewModel page, Func<Guid, Task> openPage, Func<TaskItem, Task> openTask)
     {
+        _projects = projects;
         _tasks = tasks;
         _openTask = openTask;
         _time = time;
@@ -146,6 +147,54 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         }
     }
 
+    // ---------- Project ----------
+
+    private readonly ProjectService _projects;
+
+    /// <summary>The page's project strip (status, progress, time, deadline); null when the page isn't a project.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProject), nameof(ProjectMenuText))]
+    public partial ProjectStripViewModel? Project { get; private set; }
+
+    public bool IsProject => Project is not null;
+
+    /// <summary>The "more" menu's item: make the page a project, or stop it being one.</summary>
+    public string ProjectMenuText => IsProject ? "Remove from projects" : "Make it a project";
+
+    [RelayCommand]
+    private async Task ToggleProjectAsync()
+    {
+        if (Project is { } strip)
+        {
+            await Task.Run(() => _projects.UnmarkAsync(strip.Project));
+            Project = null;
+            return;
+        }
+
+        var project = await Task.Run(() => _projects.MarkAsync(Page.Id));
+        Project = new ProjectStripViewModel(_projects, project, RefreshProjectAsync);
+        await RefreshProjectAsync();
+    }
+
+    private async Task LoadProjectAsync()
+    {
+        var project = await Task.Run(() => _projects.GetAsync(Page.Id));
+        Project = project is null ? null : new ProjectStripViewModel(_projects, project, RefreshProjectAsync);
+        await RefreshProjectAsync();
+    }
+
+    /// <summary>The project's numbers again (a to-do ticked, time logged...). Nothing when the page isn't one.</summary>
+    public async Task RefreshProjectAsync()
+    {
+        if (Project is not { } strip)
+            return;
+
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var summary = await Task.Run(() => _projects.SummarizeAsync(strip.Project, Page.Title, Page.Icon, today));
+        if (Project == strip)
+            strip.Show(summary);
+    }
+
     /// <summary>The window's time tracker (one timer at a time, for any page).</summary>
     public TimeTrackerViewModel Timer { get; }
 
@@ -204,6 +253,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     {
         await LoadTimeEntriesAsync();
         await LoadTimeAsync();
+        await RefreshProjectAsync();
     }
 
     // Total of the finished entries; the running one (if it's this page's) is added live
@@ -229,6 +279,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     {
         OnPropertyChanged(nameof(IsTimerHere));
         _ = LoadTimeAsync();
+        _ = RefreshProjectAsync();
     }
 
     private void OnTimerPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -393,6 +444,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         Timer.SetRunningTitle(Page.Id, Page.Title);
         await LoadDueThisDayAsync();
         await LoadTimeAsync();
+        await LoadProjectAsync();
 
         var backlinks = await Task.Run(() => _pages.GetBacklinksAsync(Page.Id));
         Backlinks.Clear();

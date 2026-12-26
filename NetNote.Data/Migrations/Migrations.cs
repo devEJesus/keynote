@@ -148,6 +148,20 @@ internal static class Migrations
 
         CREATE INDEX ix_time_entries_page ON time_entries (page_id, started_at);
         CREATE INDEX ix_time_entries_started ON time_entries (started_at);
+        """,
+
+        // 8: projects: a page marked as one, with a status, a deadline and a time budget
+        """
+        CREATE TABLE projects (
+            page_id         TEXT    NOT NULL PRIMARY KEY,
+            status          TEXT    NOT NULL,   -- Planned, Active, OnHold, Done
+            deadline        TEXT    NULL,       -- yyyy-MM-dd
+            budget_minutes  INTEGER NULL,
+            created_at      INTEGER NOT NULL,
+            updated_at      INTEGER NOT NULL,
+            deleted_at      INTEGER NULL,       -- set when the page stops being a project
+            device_id       TEXT    NOT NULL
+        ) STRICT;
         """
     ];
 }

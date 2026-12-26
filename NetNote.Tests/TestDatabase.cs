@@ -29,6 +29,7 @@ public sealed class TestDatabase : IAsyncDisposable
     public FileCleanupService FileCleanup => Services.GetRequiredService<FileCleanupService>();
     public TimeService Time => Services.GetRequiredService<TimeService>();
     public TaskService Tasks => Services.GetRequiredService<TaskService>();
+    public ProjectService Projects => Services.GetRequiredService<ProjectService>();
     public IClock Clock => Services.GetRequiredService<IClock>();
     public IPageRepository PageRepository => Services.GetRequiredService<IPageRepository>();
 
@@ -54,6 +55,7 @@ public sealed class TestDatabase : IAsyncDisposable
         services.AddSingleton<FileCleanupService>();
         services.AddSingleton<TimeService>();
         services.AddSingleton<TaskService>();
+        services.AddSingleton<ProjectService>();
         Services = services.BuildServiceProvider();
     }
 

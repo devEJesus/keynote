@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetNote.ViewModels"
+             xmlns:models="using:NetNote.Core.Models"
              xmlns:views="using:NetNote.Views"
              xmlns:behaviors="using:NetNote.Views.Behaviors"
              xmlns:converters="using:NetNote.Views.Converters"
@@ -12,6 +13,55 @@
              x:DataType="vm:PageEditorViewModel">
 
     <UserControl.Styles>
+        <!-- The project strip under a project's title -->
+        <Style Selector="WrapPanel.projectStrip TextBlock.stripText">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="WrapPanel.projectStrip TextBlock.stripText.warn">
+            <Setter Property="Foreground" Value="{DynamicResource FormulaErrorBrush}" />
+        </Style>
+        <Style Selector="Button.statusPill">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.statusPill:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.stripButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="Button.stripButton:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+        </Style>
+        <Style Selector="ProgressBar.thin">
+            <Setter Property="MinHeight" Value="4" />
+            <Setter Property="Height" Value="4" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="CalendarDatePicker.deadline">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="4,2" />
+        </Style>
+
         <!-- "Add block" at the end of the page: hidden until the page is hovered -->
         <Style Selector="Button.addBlock">
             <Setter Property="Background" Value="Transparent" />
@@ -402,6 +452,69 @@
                      PlaceholderText="Untitled"
                      behaviors:FocusRequest.Caret="{Binding TitleFocusCaret, Mode=TwoWay}"
                      behaviors:BlockKeyboard.Handler="{Binding TitleKeys}" />
+
+            <!-- A project: where it stands (to-dos, time, deadline), with its status, deadline and budget to change -->
+            <ContentControl Content="{Binding Project}" IsVisible="{Binding IsProject}" Margin="0,2,0,14">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate DataType="vm:ProjectStripViewModel">
+                        <WrapPanel Classes="projectStrip" ItemSpacing="16" LineSpacing="6">
+                            <!-- Status: click to change -->
+                            <Button Classes="statusPill" ToolTip.Tip="Status">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{Binding Status}" />
+                                    <TextBlock Classes="icon" Text="&#xE70D;" FontSize="9" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <MenuFlyout>
+                                        <MenuItem Header="Planned" Command="{Binding SetStatusCommand}" CommandParameter="{x:Static models:ProjectStatus.Planned}" />
+                                        <MenuItem Header="Active" Command="{Binding SetStatusCommand}" CommandParameter="{x:Static models:ProjectStatus.Active}" />
+                                        <MenuItem Header="On hold" Command="{Binding SetStatusCommand}" CommandParameter="{x:Static models:ProjectStatus.OnHold}" />
+                                        <MenuItem Header="Done" Command="{Binding SetStatusCommand}" CommandParameter="{x:Static models:ProjectStatus.Done}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+
+                            <!-- To-dos -->
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <ProgressBar Classes="thin" Width="90" Value="{Binding Row.ProgressPercent, FallbackValue=0}" Maximum="100" />
+                                <TextBlock Classes="stripText" Text="{Binding Row.ProgressText, FallbackValue={x:Null}}" />
+                                <TextBlock Classes="stripText warn" Text="{Binding Row.OverdueText, FallbackValue={x:Null}}"
+                                           IsVisible="{Binding Row.HasOverdue, FallbackValue=False}" />
+                            </StackPanel>
+
+                            <!-- Time, against the budget: click to set the budget -->
+                            <Button Classes="stripButton" ToolTip.Tip="Time spent; click to set a budget">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Classes="icon" Text="&#xE917;" FontSize="12" />
+                                    <TextBlock Classes="stripText" Classes.warn="{Binding Row.IsOverBudget, FallbackValue=False}"
+                                               Text="{Binding Row.TimeText, FallbackValue={x:Null}}" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                        <StackPanel Width="220" Spacing="6">
+                                            <TextBlock Text="Time budget" FontWeight="SemiBold" />
+                                            <TextBox Text="{Binding BudgetInput, Mode=TwoWay}" PlaceholderText="e.g. 40h (empty: none)">
+                                                <TextBox.KeyBindings>
+                                                    <KeyBinding Gesture="Enter" Command="{Binding SaveBudgetCommand}" />
+                                                </TextBox.KeyBindings>
+                                            </TextBox>
+                                            <Button Content="Save" Command="{Binding SaveBudgetCommand}" HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+
+                            <!-- Deadline -->
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <CalendarDatePicker Classes="deadline" SelectedDate="{Binding Deadline, Mode=TwoWay}"
+                                                    PlaceholderText="Deadline" ToolTip.Tip="Deadline" />
+                                <TextBlock Classes="stripText" Classes.warn="{Binding Row.IsLate, FallbackValue=False}"
+                                           Text="{Binding Row.DeadlineText, FallbackValue={x:Null}}" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
 
             <!-- A Journal day: the to-dos due that day, from any page -->
             <StackPanel IsVisible="{Binding HasDueThisDay}" Margin="0,0,0,12">

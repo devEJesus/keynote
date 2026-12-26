@@ -20,6 +20,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly HistoryService _pageHistory;
     private readonly TimeService _time;
     private readonly TaskService _tasks;
+    private readonly ProjectService _projects;
 
     /// <summary>The tasks view (Ctrl+T): every to-do, by due date.</summary>
     public TasksViewModel Tasks { get; }
@@ -29,20 +30,46 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowsEditor), nameof(ShowsNothing))]
     public partial bool ShowsTasks { get; private set; }
 
-    public bool ShowsEditor => Editor is not null && !ShowsTasks;
-    public bool ShowsNothing => Editor is null && !ShowsTasks;
+    /// <summary>The projects view (Ctrl+P): every project and where it stands.</summary>
+    public ProjectsViewModel Projects { get; }
+
+    /// <summary>True while the projects view fills the main area instead of a page.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsEditor), nameof(ShowsNothing))]
+    public partial bool ShowsProjects { get; private set; }
+
+    public bool ShowsEditor => Editor is not null && !ShowsTasks && !ShowsProjects;
+    public bool ShowsNothing => Editor is null && !ShowsTasks && !ShowsProjects;
 
     [RelayCommand]
     private async Task ShowTasksAsync()
     {
+        ShowsProjects = false;
         ShowsTasks = true;
         await Tasks.LoadCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private async Task ShowProjectsAsync()
+    {
+        ShowsTasks = false;
+        ShowsProjects = true;
+        await FlushAsync(); // what was just typed in the open page counts
+        await Projects.LoadCommand.ExecuteAsync(null);
+    }
+
+    // A project clicked in the projects view: its page
+    private async Task OpenProjectAsync(Guid pageId)
+    {
+        ShowsProjects = false;
+        await OpenPageAsync(pageId);
     }
 
     // A task clicked in the tasks view or a Journal day: its page, at that to-do
     private async Task OpenTaskAsync(TaskItem task)
     {
         ShowsTasks = false;
+        ShowsProjects = false;
         await OpenSearchResultAsync(new SearchResult(task.Block.PageId, task.Block.Id, task.PageTitle, ""));
     }
 
@@ -73,8 +100,11 @@ public partial class MainViewModel : ViewModelBase
     public MainViewModel(
         SidebarViewModel sidebar, SettingsViewModel settings, BlockService blocks, PageService pages, SearchService search,
         IDialogService dialogs, IClipboardService clipboard,
-        HistoryService history, TimeService time, TimeTrackerViewModel timer, TaskService tasks, UpdatesViewModel updates)
+        HistoryService history, TimeService time, TimeTrackerViewModel timer, TaskService tasks, ProjectService projects,
+        UpdatesViewModel updates)
     {
+        _projects = projects;
+        Projects = new ProjectsViewModel(projects) { OpenProjectAsync = OpenProjectAsync };
         _blocks = blocks;
         _pages = pages;
         _dialogs = dialogs;
@@ -124,6 +154,7 @@ public partial class MainViewModel : ViewModelBase
             return;
 
         ShowsTasks = false;
+        ShowsProjects = false;
 
         var previousId = Editor?.Page.Id;
         if (Editor is { } previous)
@@ -134,7 +165,7 @@ public partial class MainViewModel : ViewModelBase
         }
 
         Editor = Sidebar.SelectedPage is { IsPlaceholder: false } page
-            ? new PageEditorViewModel(_blocks, _pages, _pageHistory, _time, _tasks, Timer, _dialogs, _clipboard, page,
+            ? new PageEditorViewModel(_blocks, _pages, _pageHistory, _time, _tasks, _projects, Timer, _dialogs, _clipboard, page,
                 OpenPageAsync, OpenTaskAsync)
             : null;
 

@@ -2,6 +2,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using NetNote.Core.Enums;
 using NetNote.Core.Import;
+using NetNote.Core.Models;
 
 namespace NetNote.UiTests;
 
@@ -56,6 +57,26 @@ public class ScreenshotTests
         var code = (await app.Db.Blocks.GetByPageAsync(page.Id)).Single(b => b.Type == BlockType.Code);
         await app.Db.Blocks.SetCodeLanguageAsync(code.Id, "csharp");
 
+        // Projects: this page, and two more for the projects view
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var launch = await app.Db.Projects.MarkAsync(page.Id);
+        launch = await app.Db.Projects.SetDeadlineAsync(launch, today.AddDays(9));
+        await app.Db.Projects.SetBudgetAsync(launch, TimeSpan.FromHours(40));
+        var now = DateTimeOffset.Now;
+        await app.Db.Time.AddEntryAsync(page.Id, now.AddDays(-8), now.AddDays(-8).AddHours(9));
+        await app.Db.Time.AddEntryAsync(page.Id, now.AddHours(-4), now.AddHours(-1).AddMinutes(-15));
+
+        var site = (await app.Db.Pages.CreateAsync("Website refresh", work.Id))!;
+        await app.Db.Blocks.InsertParsedAsync(site.Id, null, MarkdownReader.Read("- [x] Audit pages\n- [x] New colours\n- [ ] Rewrite home page\n- [ ] Launch"));
+        var siteTodos = (await app.Db.Blocks.GetByPageAsync(site.Id)).Where(b => b.Type == BlockType.Todo).ToList();
+        await app.Db.Blocks.SetDueAsync(siteTodos[2].Id, today.AddDays(-2));
+        var siteProject = await app.Db.Projects.MarkAsync(site.Id);
+        await app.Db.Projects.SetDeadlineAsync(siteProject, today.AddDays(-1));
+        await app.Db.Time.AddEntryAsync(site.Id, now.AddDays(-20), now.AddDays(-20).AddHours(14));
+
+        var garden = (await app.Db.Pages.CreateAsync("Garden shed", null))!;
+        await app.Db.Projects.SetStatusAsync(await app.Db.Projects.MarkAsync(garden.Id), ProjectStatus.Planned);
+
         await app.Main.Sidebar.LoadCommand.ExecuteAsync(null);
         await app.Main.Sidebar.RevealAsync(page.Id);
         await app.WaitUntilAsync(() => app.Main.Editor is { LoadCommand.IsRunning: false, Blocks.Count: > 0 });
@@ -71,6 +92,12 @@ public class ScreenshotTests
         await app.SettleAsync();
         app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-dark.png"));
         Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Default;
+
+        // The projects view
+        await app.Main.ShowProjectsCommand.ExecuteAsync(null);
+        await app.SettleAsync();
+        await app.SettleAsync();
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-projects.png"));
     }
 
     private static string FindRepository()
