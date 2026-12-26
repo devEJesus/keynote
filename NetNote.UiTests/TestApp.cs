@@ -1,8 +1,6 @@
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Markup.Xaml.Styling;
-using Avalonia.Markup.Xaml.Styling;
-using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Themes.Fluent2;
 using NetNote.UiTests;
 

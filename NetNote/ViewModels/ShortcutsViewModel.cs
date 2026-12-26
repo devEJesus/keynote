@@ -3,7 +3,11 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace NetNote.ViewModels;
 
-public sealed record Shortcut(string Keys, string Description);
+public sealed record Shortcut(string Keys, string Description)
+{
+    /// <summary>Each key combination on its own ("Ctrl+Z  Ctrl+Y" → two), for the key chips.</summary>
+    public IReadOnlyList<string> KeyParts { get; } = Keys.Split("  ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
 
 public sealed record ShortcutGroup(string Title, IReadOnlyList<Shortcut> Shortcuts);
 
@@ -36,8 +40,8 @@ public partial class ShortcutsViewModel : ViewModelBase
         ]),
         new("Formatting",
         [
-            new("Ctrl+B", "**Bold**"),
-            new("Ctrl+I", "_Italic_"),
+            new("Ctrl+B", "Bold (**text**)"),
+            new("Ctrl+I", "Italic (_text_)"),
             new("Ctrl+E", "`Code`"),
             new("Ctrl+Shift+X", "~~Strikethrough~~"),
             new("[text](https://...)", "Link; Ctrl+click opens it"),

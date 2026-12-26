@@ -7,9 +7,11 @@
 
     <UserControl.Styles>
         <Style Selector="TextBlock.groupTitle">
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="2,16,0,4" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="LetterSpacing" Value="0.6" />
+            <Setter Property="Margin" Value="2,24,0,6" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
         </Style>
         <Style Selector="TextBlock.groupTitle.overdue">
             <Setter Property="Foreground" Value="{DynamicResource FormulaErrorBrush}" />
@@ -17,8 +19,8 @@
     </UserControl.Styles>
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="48,40,48,80" MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Text="Tasks" FontSize="32" FontWeight="SemiBold" Margin="2,0,0,4" />
+        <StackPanel Margin="56,28,56,120" MaxWidth="860" HorizontalAlignment="Center">
+            <TextBlock Text="Tasks" FontSize="36" FontWeight="Bold" Margin="2,48,0,4" />
             <TextBlock Margin="2,0,0,8" FontSize="12" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                        Text="Every to-do of every page. Give one a date by typing @today, @tomorrow, @fri or @2027-01-15 in it." />

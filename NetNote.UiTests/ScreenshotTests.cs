@@ -1,3 +1,4 @@
+using Avalonia.Media.Imaging;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using NetNote.Core.Enums;
@@ -85,19 +86,41 @@ public class ScreenshotTests
 
         var folder = target == "1" ? Path.Combine(FindRepository(), "docs") : Path.Combine(target, "docs");
         Directory.CreateDirectory(folder);
-        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot.png"));
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot.png"), PngBitmapEncoderOptions.Default);
 
         // The same in dark mode
         Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
         await app.SettleAsync();
-        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-dark.png"));
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-dark.png"), PngBitmapEncoderOptions.Default);
         Avalonia.Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Default;
 
         // The projects view
         await app.Main.ShowProjectsCommand.ExecuteAsync(null);
         await app.SettleAsync();
         await app.SettleAsync();
-        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-projects.png"));
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-projects.png"), PngBitmapEncoderOptions.Default);
+
+        // Other views, only when asked for (to review their look): NETNOTE_SCREENSHOT_ALL=1
+        if (Environment.GetEnvironmentVariable("NETNOTE_SCREENSHOT_ALL") is not { Length: > 0 })
+            return;
+
+        await app.Main.ShowTasksCommand.ExecuteAsync(null);
+        await app.SettleAsync();
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-tasks.png"), PngBitmapEncoderOptions.Default);
+
+        await app.Main.Sidebar.RevealAsync(page.Id);
+        app.Main.Search.OpenCommand.Execute(null);
+        await app.SettleAsync();
+        app.Main.Search.Query = "launch";
+        await app.WaitUntilAsync(() => app.Main.Search.Results.Count > 0);
+        await app.SettleAsync();
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-search.png"), PngBitmapEncoderOptions.Default);
+        app.Main.Search.CloseCommand.Execute(null);
+
+        app.Main.Shortcuts.ToggleCommand.Execute(null);
+        await app.SettleAsync();
+        app.Window.CaptureRenderedFrame()!.Save(Path.Combine(folder, "screenshot-shortcuts.png"), PngBitmapEncoderOptions.Default);
+        app.Main.Shortcuts.ToggleCommand.Execute(null);
     }
 
     private static string FindRepository()

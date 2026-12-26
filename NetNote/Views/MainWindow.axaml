@@ -44,8 +44,50 @@
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="Focusable" Value="False" /> <!-- keep typing in the search box -->
         </Style>
+        <Style Selector="Button.result">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
         <Style Selector="Button.result.highlighted">
-            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SelectedFillBrush}" />
+        </Style>
+        <Style Selector="Button.result:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+        </Style>
+
+        <!-- A floating panel over the window (search, shortcuts) -->
+        <Style Selector="Border.overlayPanel">
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="{DynamicResource PopupBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BoxShadow" Value="0 16 48 0 #30000000" />
+        </Style>
+
+        <!-- The search box: big, borderless, with a search icon -->
+        <Style Selector="TextBox.searchBox">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="0,4" />
+        </Style>
+        <Style Selector="TextBox.searchBox:focus /template/ Border#PART_BorderElement, TextBox.searchBox:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <!-- A key on the keyboard, in the shortcuts overview -->
+        <Style Selector="Border.keycap">
+            <Setter Property="Background" Value="{DynamicResource SoftFillBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1,1,1,2" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+        <Style Selector="Border.keycap TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
         <!-- Back / Forward: small, flat; Fluent dims them when the command can't run -->
         <Style Selector="Button.nav">
@@ -56,10 +98,10 @@
         </Style>
         <!-- Dimmed backdrop behind the search box; clicking it closes the search -->
         <Style Selector="Button.backdrop">
-            <Setter Property="Background" Value="#55000000" />
+            <Setter Property="Background" Value="#26000000" />
         </Style>
         <Style Selector="Button.backdrop:pointerover /template/ ContentPresenter, Button.backdrop:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="#55000000" />
+            <Setter Property="Background" Value="#26000000" />
         </Style>
     </Window.Styles>
 
@@ -451,39 +493,46 @@
                     BorderThickness="0"
                     CornerRadius="0" />
 
-            <Border VerticalAlignment="Center"
+            <Border Classes="overlayPanel"
+                    VerticalAlignment="Center"
                     HorizontalAlignment="Center"
-                    Width="620"
+                    Width="640"
                     Margin="16"
-                    Padding="20,16"
-                    CornerRadius="8"
-                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    BoxShadow="0 8 24 0 #44000000">
+                    Padding="24,18">
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <Button DockPanel.Dock="Right" Classes="nav" Content="&#x2715;"
-                                Command="{Binding Shortcuts.CloseCommand}" />
-                        <TextBlock Text="Keyboard shortcuts" FontSize="18" FontWeight="SemiBold" />
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Classes="tool" Command="{Binding Shortcuts.CloseCommand}" ToolTip.Tip="Close (Esc)">
+                            <TextBlock Classes="icon" Text="&#xE711;" FontSize="12" />
+                        </Button>
+                        <TextBlock Text="Keyboard shortcuts" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
 
                     <ScrollViewer MaxHeight="520">
                         <ItemsControl ItemsSource="{x:Static vm:ShortcutsViewModel.Groups}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="vm:ShortcutGroup">
-                                    <StackPanel Margin="0,8,0,4">
-                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,4"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <StackPanel Margin="0,10,12,4">
+                                        <TextBlock Classes="section" Text="{Binding Title}" Margin="0,0,0,6" />
                                         <ItemsControl ItemsSource="{Binding Shortcuts}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="vm:Shortcut">
-                                                    <Grid ColumnDefinitions="180,*" Margin="0,3">
-                                                        <TextBlock Text="{Binding Keys}"
-                                                                   FontFamily="Cascadia Mono, Consolas, monospace"
-                                                                   FontSize="13" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Description}"
-                                                                   TextWrapping="Wrap" />
+                                                    <Grid ColumnDefinitions="210,*" Margin="0,4">
+                                                        <ItemsControl ItemsSource="{Binding KeyParts}" VerticalAlignment="Top">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="x:String">
+                                                                    <Border Classes="keycap">
+                                                                        <TextBlock Text="{Binding}" />
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Description}" FontSize="13"
+                                                                   TextWrapping="Wrap" VerticalAlignment="Center" />
                                                     </Grid>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -506,32 +555,43 @@
                     BorderThickness="0"
                     CornerRadius="0" />
 
-            <Border VerticalAlignment="Top"
+            <Border Classes="overlayPanel"
+                    VerticalAlignment="Top"
                     HorizontalAlignment="Center"
-                    Width="560"
-                    Margin="16,80,16,16"
-                    Padding="8"
-                    CornerRadius="8"
-                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    BoxShadow="0 8 24 0 #44000000">
-                <StackPanel Spacing="6">
-                    <TextBox Text="{Binding Search.Query, Mode=TwoWay}"
-                             PlaceholderText="Search pages and text..."
-                             FontSize="16"
-                             behaviors:FocusRequest.Caret="{Binding Search.FocusCaret, Mode=TwoWay}"
-                             behaviors:BlockKeyboard.Handler="{Binding Search}" />
+                    Width="600"
+                    Margin="16,90,16,16">
+                <DockPanel>
+                    <!-- The search box -->
+                    <DockPanel DockPanel.Dock="Top" Margin="16,10,16,8">
+                        <TextBlock Classes="icon" DockPanel.Dock="Left" Text="&#xE721;" FontSize="16" Margin="0,0,12,0"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <TextBox Classes="searchBox"
+                                 Text="{Binding Search.Query, Mode=TwoWay}"
+                                 PlaceholderText="Search pages and text..."
+                                 behaviors:FocusRequest.Caret="{Binding Search.FocusCaret, Mode=TwoWay}"
+                                 behaviors:BlockKeyboard.Handler="{Binding Search}" />
+                    </DockPanel>
+                    <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
+                    <!-- How to use it -->
+                    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            Padding="16,8">
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <TextBlock Classes="hint" Text="↑ ↓  to move" />
+                            <TextBlock Classes="hint" Text="Enter  to open" />
+                            <TextBlock Classes="hint" Text="Esc  to close" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Margin="8,6,8,6" Spacing="2">
                     <TextBlock IsVisible="{Binding Search.ShowsRecent}"
-                               Text="Recent pages"
-                               Margin="10,2,10,0"
-                               FontSize="12"
-                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                               Classes="section"
+                               Text="RECENT"
+                               Margin="10,4,0,4" />
 
                     <TextBlock IsVisible="{Binding Search.HasNoResults}"
                                Text="No results"
-                               Margin="10,6"
+                               Margin="10,10"
                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
 
                     <ScrollViewer MaxHeight="420">
@@ -541,21 +601,26 @@
                                     <Button Classes="result"
                                             Classes.highlighted="{Binding IsHighlighted}"
                                             Command="{Binding ChooseCommand}">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding PageTitle}" FontWeight="SemiBold"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Snippet}"
-                                                       IsVisible="{Binding Snippet, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                                       FontSize="12"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                        </StackPanel>
+                                        <DockPanel>
+                                            <TextBlock Classes="icon" DockPanel.Dock="Left" Text="&#xE7C3;" Margin="0,1,12,0"
+                                                       VerticalAlignment="Top" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="{Binding PageTitle}" FontWeight="Medium"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Snippet}"
+                                                           IsVisible="{Binding Snippet, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                           FontSize="12"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                        </DockPanel>
                                     </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                </StackPanel>
+                    </StackPanel>
+                </DockPanel>
             </Border>
         </Panel>
 

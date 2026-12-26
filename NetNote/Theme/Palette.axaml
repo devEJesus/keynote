@@ -35,6 +35,8 @@
             <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#5B53EA" />
             <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#4338CA" />
             <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorFill" Color="#4F46E5" />
+            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#4F46E5" />
+            <SolidColorBrush x:Key="TextControlElevationBorderBrushFocused" Color="#4F46E5" />
             <SolidColorBrush x:Key="ListViewItemSelectionIndicatorFill" Color="#4F46E5" />
             <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#E8E8E5" />
             <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#E1E1DE" />
@@ -93,6 +95,8 @@
             <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#9792F8" />
             <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#7C75F2" />
             <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorFill" Color="#8B85F7" />
+            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8B85F7" />
+            <SolidColorBrush x:Key="TextControlElevationBorderBrushFocused" Color="#8B85F7" />
             <SolidColorBrush x:Key="ListViewItemSelectionIndicatorFill" Color="#8B85F7" />
             <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#2E2E2E" />
             <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#353535" />
