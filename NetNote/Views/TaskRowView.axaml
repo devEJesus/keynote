@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetNote.ViewModels"
+             x:Class="NetNote.Views.TaskRowView"
+             x:DataType="vm:TaskItemViewModel">
+
+    <!-- A to-do outside its page (tasks view, a Journal day): checkbox, text, due date, and its page -->
+    <DockPanel Margin="0,1">
+        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsDone, Mode=TwoWay}" MinWidth="0" Margin="0,0,4,0"
+                  VerticalAlignment="Top" />
+        <Button Command="{Binding OpenCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                Background="Transparent" BorderThickness="0" Padding="2,4">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0">
+                    <TextBlock Text="{Binding PageIcon}" IsVisible="{Binding HasPageIcon}" FontSize="12" />
+                    <TextBlock Text="{Binding PageTitle}" FontSize="12" MaxWidth="180" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Right" IsVisible="{Binding HasDue}" Text="{Binding DueLabel}" FontSize="12"
+                           Margin="12,0,0,0" Classes.overdue="{Binding IsOverdue}"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Classes.done="{Binding IsDone}" />
+            </DockPanel>
+        </Button>
+    </DockPanel>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.done">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+        <Style Selector="TextBlock.overdue">
+            <Setter Property="Foreground" Value="{DynamicResource FormulaErrorBrush}" />
+        </Style>
+    </UserControl.Styles>
+</UserControl>

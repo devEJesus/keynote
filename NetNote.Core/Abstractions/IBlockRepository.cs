@@ -23,6 +23,9 @@ public interface IBlockRepository
     /// </summary>
     Task<IReadOnlyList<BlockPosition>> GetPositionsAsync(Guid pageId, CancellationToken ct = default);
 
+    /// <summary>To-dos on non-deleted pages: the open ones, plus the ones done since <paramref name="doneSince"/>.</summary>
+    Task<IReadOnlyList<TaskItem>> GetTasksAsync(DateTimeOffset doneSince, CancellationToken ct = default);
+
     /// <summary>A block and everything nested in it, at any depth, including deleted blocks.</summary>
     Task<IReadOnlyList<Block>> GetSubtreeAsync(Guid id, CancellationToken ct = default);
 

@@ -19,6 +19,32 @@ public partial class MainViewModel : ViewModelBase
     private readonly IClipboardService _clipboard;
     private readonly HistoryService _pageHistory;
     private readonly TimeService _time;
+    private readonly TaskService _tasks;
+
+    /// <summary>The tasks view (Ctrl+T): every to-do, by due date.</summary>
+    public TasksViewModel Tasks { get; }
+
+    /// <summary>True while the tasks view fills the main area instead of a page.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsEditor), nameof(ShowsNothing))]
+    public partial bool ShowsTasks { get; private set; }
+
+    public bool ShowsEditor => Editor is not null && !ShowsTasks;
+    public bool ShowsNothing => Editor is null && !ShowsTasks;
+
+    [RelayCommand]
+    private async Task ShowTasksAsync()
+    {
+        ShowsTasks = true;
+        await Tasks.LoadCommand.ExecuteAsync(null);
+    }
+
+    // A task clicked in the tasks view or a Journal day: its page, at that to-do
+    private async Task OpenTaskAsync(TaskItem task)
+    {
+        ShowsTasks = false;
+        await OpenSearchResultAsync(new SearchResult(task.Block.PageId, task.Block.Id, task.PageTitle, ""));
+    }
 
     /// <summary>The time tracker: the running timer and the weekly report.</summary>
     public TimeTrackerViewModel Timer { get; }
@@ -37,12 +63,14 @@ public partial class MainViewModel : ViewModelBase
     public ShortcutsViewModel Shortcuts { get; } = new();
 
     /// <summary>Editor for the selected page; null when nothing is selected.</summary>
-    [ObservableProperty] public partial PageEditorViewModel? Editor { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsEditor), nameof(ShowsNothing))]
+    public partial PageEditorViewModel? Editor { get; set; }
 
     public MainViewModel(
         SidebarViewModel sidebar, SettingsViewModel settings, BlockService blocks, PageService pages, SearchService search,
         IDialogService dialogs, IClipboardService clipboard,
-        HistoryService history, TimeService time, TimeTrackerViewModel timer)
+        HistoryService history, TimeService time, TimeTrackerViewModel timer, TaskService tasks)
     {
         _blocks = blocks;
         _pages = pages;
@@ -50,6 +78,8 @@ public partial class MainViewModel : ViewModelBase
         _clipboard = clipboard;
         _pageHistory = history;
         _time = time;
+        _tasks = tasks;
+        Tasks = new TasksViewModel(tasks, blocks) { OpenTaskAsync = OpenTaskAsync };
         Timer = timer;
         Timer.OpenPageAsync = OpenPageAsync;
         Sidebar = sidebar;
@@ -87,6 +117,8 @@ public partial class MainViewModel : ViewModelBase
         if (e.PropertyName != nameof(SidebarViewModel.SelectedPage))
             return;
 
+        ShowsTasks = false;
+
         var previousId = Editor?.Page.Id;
         if (Editor is { } previous)
         {
@@ -96,7 +128,8 @@ public partial class MainViewModel : ViewModelBase
         }
 
         Editor = Sidebar.SelectedPage is { IsPlaceholder: false } page
-            ? new PageEditorViewModel(_blocks, _pages, _pageHistory, _time, Timer, _dialogs, _clipboard, page, OpenPageAsync)
+            ? new PageEditorViewModel(_blocks, _pages, _pageHistory, _time, _tasks, Timer, _dialogs, _clipboard, page,
+                OpenPageAsync, OpenTaskAsync)
             : null;
 
         Editor?.LoadCommand.Execute(null);

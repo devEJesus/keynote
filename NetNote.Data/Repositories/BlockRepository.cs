@@ -46,6 +46,47 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
         return blocks.AsList();
     }
 
+    public async Task<IReadOnlyList<TaskItem>> GetTasksAsync(DateTimeOffset doneSince, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+
+        var rows = await connection.QueryAsync<TaskRow>(
+            """
+            SELECT b.id AS Id, b.page_id AS PageId, b.parent_block_id AS ParentBlockId, b.type AS Type,
+                   b.content AS Content, b.props AS Props, b.sort_key AS SortKey, b.device_id AS DeviceId,
+                   b.created_at AS CreatedAt, b.updated_at AS UpdatedAt, b.deleted_at AS DeletedAt,
+                   p.title AS PageTitle, p.icon AS PageIcon
+            FROM blocks b JOIN pages p ON p.id = b.page_id
+            WHERE b.type = 'Todo' AND b.deleted_at IS NULL AND p.deleted_at IS NULL
+              AND (coalesce(json_extract(b.props, '$.checked'), 0) = 0 OR b.updated_at >= @DoneSince)
+            ORDER BY p.title COLLATE NOCASE, b.sort_key
+            """,
+            new { DoneSince = doneSince, ct }).ConfigureAwait(false);
+
+        return rows.Select(r => new TaskItem(
+            new Block(r.Id, r.PageId, r.ParentBlockId, r.Type, r.Content, r.Props, r.SortKey, r.DeviceId,
+                r.CreatedAt, r.UpdatedAt, r.DeletedAt),
+            r.PageTitle, r.PageIcon)).ToList();
+    }
+
+    // Internal, not private: Dapper.AOT generates code that needs to see it
+    internal sealed class TaskRow
+    {
+        public Guid Id { get; init; }
+        public Guid PageId { get; init; }
+        public Guid? ParentBlockId { get; init; }
+        public NetNote.Core.Enums.BlockType Type { get; init; }
+        public string Content { get; init; } = "";
+        public BlockProps Props { get; init; } = BlockProps.Empty;
+        public string SortKey { get; init; } = "";
+        public string DeviceId { get; init; } = "";
+        public DateTimeOffset CreatedAt { get; init; }
+        public DateTimeOffset UpdatedAt { get; init; }
+        public DateTimeOffset? DeletedAt { get; init; }
+        public string PageTitle { get; init; } = "";
+        public string? PageIcon { get; init; }
+    }
+
     public async Task<IReadOnlyList<BlockPosition>> GetPositionsAsync(Guid pageId, CancellationToken ct = default)
     {
         await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);

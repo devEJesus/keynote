@@ -60,14 +60,18 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     private readonly Func<Guid, Task> _openPage;
     private readonly HistoryService _pageHistory;
     private readonly TimeService _time;
+    private readonly TaskService _tasks;
 
     /// <summary>For copying and pasting blocks.</summary>
     internal IClipboardService Clipboard { get; }
 
     public PageEditorViewModel(
-        BlockService blocks, PageService pages, HistoryService pageHistory, TimeService time, TimeTrackerViewModel timer,
-        IDialogService dialogs, IClipboardService clipboard, PageNodeViewModel page, Func<Guid, Task> openPage)
+        BlockService blocks, PageService pages, HistoryService pageHistory, TimeService time, TaskService tasks,
+        TimeTrackerViewModel timer, IDialogService dialogs, IClipboardService clipboard, PageNodeViewModel page,
+        Func<Guid, Task> openPage, Func<TaskItem, Task> openTask)
     {
+        _tasks = tasks;
+        _openTask = openTask;
         _time = time;
         Timer = timer;
         Timer.Changed += OnTimerChanged;
@@ -104,6 +108,28 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         Page.PropertyChanged -= OnPagePropertyChanged;
         Timer.Changed -= OnTimerChanged;
         Timer.PropertyChanged -= OnTimerPropertyChanged;
+    }
+
+    // ---------- A Journal day: the tasks due that day ----------
+
+    private readonly Func<TaskItem, Task> _openTask;
+
+    public ObservableCollection<TaskItemViewModel> DueThisDay { get; } = [];
+
+    [ObservableProperty] public partial bool HasDueThisDay { get; private set; }
+
+    private async Task LoadDueThisDayAsync()
+    {
+        DueThisDay.Clear();
+        // A Journal day page is titled with its date ("2026-12-23") inside the Journal page
+        if (Page.Parent?.Title == PageService.JournalTitle && Core.Formatting.DueDates.FromStorage(Page.Title) is { } day)
+        {
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            foreach (var task in await Task.Run(() => _tasks.GetDueOnAsync(day)))
+                DueThisDay.Add(new TaskItemViewModel(task, _blocks, today, _openTask));
+        }
+
+        HasDueThisDay = DueThisDay.Count > 0;
     }
 
     // ---------- Time tracking ----------
@@ -302,6 +328,7 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
             .Select(item => new BlockViewModel(_blocks, this, item.Block) { Depth = item.Depth }));
 
         Timer.SetRunningTitle(Page.Id, Page.Title);
+        await LoadDueThisDayAsync();
         await LoadTimeAsync();
 
         var backlinks = await Task.Run(() => _pages.GetBacklinksAsync(Page.Id));

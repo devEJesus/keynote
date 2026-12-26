@@ -59,10 +59,63 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     [NotifyPropertyChangedFor(nameof(IsDivider), nameof(HasText), nameof(IsListItem), nameof(HasImage))]
     [NotifyPropertyChangedFor(nameof(IsTable), nameof(ShowsFormatted), nameof(IsCallout), nameof(IsToggle))]
     [NotifyPropertyChangedFor(nameof(ShowsHighlighted))]
-    [NotifyPropertyChangedFor(nameof(TodoPart), nameof(TogglePart), nameof(CalloutPart), nameof(CodePart))]
+    [NotifyPropertyChangedFor(nameof(TodoPart), nameof(TogglePart), nameof(CalloutPart), nameof(CodePart), nameof(DuePart))]
     [NotifyPropertyChangedFor(nameof(DividerPart), nameof(ImagePart), nameof(TablePart))]
     [NotifyPropertyChangedFor(nameof(ShowsText), nameof(ShowsCode))]
     public partial BlockType Type { get; private set; }
+
+    // ---------- Due date (to-dos) ----------
+
+    /// <summary>When the to-do is due; null = no date. Shown as a chip at the end of the row.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDue), nameof(DueLabel), nameof(IsOverdue), nameof(IsDueToday), nameof(DuePickerDate))]
+    public partial DateOnly? Due { get; private set; }
+
+    public bool HasDue => Due is not null;
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+    public string DueLabel => Due is { } due ? DueDates.Describe(due, Today) : "";
+    public bool IsOverdue => Due < Today && !IsChecked;
+    public bool IsDueToday => Due == Today && !IsChecked;
+
+    /// <summary>The date in the chip's calendar; picking a day sets it.</summary>
+    public DateTime? DuePickerDate
+    {
+        get => Due?.ToDateTime(TimeOnly.MinValue);
+        set
+        {
+            var date = value is { } picked ? DateOnly.FromDateTime(picked) : (DateOnly?)null;
+            if (date != Due)
+                SetDueCommand.Execute(date);
+        }
+    }
+
+    public BlockViewModel? DuePart => IsTodo ? this : null;
+
+    [RelayCommand]
+    private async Task SetDueAsync(DateOnly? due)
+    {
+        var before = CaptureState();
+        Apply(await Task.Run(() => _blocks.SetDueAsync(Id, due)));
+        _editor.RecordStateChange(this, before, CaptureState());
+    }
+
+    [RelayCommand] private Task DueTodayAsync() => SetDueAsync(Today);
+    [RelayCommand] private Task DueTomorrowAsync() => SetDueAsync(Today.AddDays(1));
+    [RelayCommand] private Task DueNextWeekAsync() => SetDueAsync(DueDates.Parse("next-week", Today));
+    [RelayCommand] private Task RemoveDueAsync() => SetDueAsync(null);
+
+    /// <summary>"@fri " typed in a to-do: the date goes to the chip, the token leaves the text.</summary>
+    [RelayCommand]
+    private async Task ApplyDueShortcutAsync((DateOnly Due, string Text) shortcut)
+    {
+        await Task.Yield(); // see ApplyMarkdownShortcutAsync: not in the middle of the TextBox's update
+        _editor.EndTyping();
+        var before = CaptureState();
+        SetContent(shortcut.Text);
+        Apply(await Task.Run(() => _blocks.SetDueAsync(Id, shortcut.Due)));
+        _editor.RecordStateChange(this, before, CaptureState());
+        RequestFocus();
+    }
 
     /// <summary>
     /// True while this block is being edited: only then does its row have a TextBox (the others show their
@@ -215,7 +268,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     [ObservableProperty] public partial TextSelection? SelectionRequest { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDone))]
+    [NotifyPropertyChangedFor(nameof(IsDone), nameof(IsOverdue), nameof(IsDueToday))]
     public partial bool IsChecked { get; set; }
 
     /// <summary>A checked todo; the view dims it.</summary>
@@ -277,10 +330,10 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     /// <summary>Everything needed to put a block back the way it was.</summary>
     internal sealed record State(
         BlockType Type, int HeadingLevel, bool IsChecked, string Content, string[][]? Rows, string? ImagePath,
-        string? CalloutIcon = null, bool IsCollapsed = false, string? CodeLanguage = null);
+        string? CalloutIcon = null, bool IsCollapsed = false, string? CodeLanguage = null, DateOnly? Due = null);
 
     internal State CaptureState() =>
-        new(Type, HeadingLevel, IsChecked, Content, IsTable ? TableSnapshot() : null, ImagePath, CalloutIcon, IsCollapsed, CodeLanguage);
+        new(Type, HeadingLevel, IsChecked, Content, IsTable ? TableSnapshot() : null, ImagePath, CalloutIcon, IsCollapsed, CodeLanguage, Due);
 
     /// <summary>Saves and shows a captured state: type first, then the props that type uses, then the text.</summary>
     internal async Task RestoreStateAsync(State state)
@@ -293,7 +346,10 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
             if (state.Type == BlockType.Heading)
                 block = await _blocks.SetHeadingLevelAsync(Id, state.HeadingLevel);
             if (state.Type == BlockType.Todo)
+            {
                 block = await _blocks.SetCheckedAsync(Id, state.IsChecked);
+                block = await _blocks.SetDueAsync(Id, state.Due);
+            }
             if (state.Type == BlockType.Table && state.Rows is { } rows)
                 block = await _blocks.UpdateTableAsync(Id, rows);
             if (state.Type == BlockType.Callout && state.CalloutIcon is { } icon)
@@ -319,6 +375,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         Type = block.Type;
         HeadingLevel = block.Props.Level ?? 1;
         CalloutIcon = block.Props.Icon;
+        Due = DueDates.FromStorage(block.Props.Due);
         CodeLanguage = block.Props.Language;
         IsCollapsed = block.Props.Collapsed ?? false;
         IsChecked = block.Props.Checked ?? false;
@@ -929,6 +986,13 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         UpdateSlashMenu();
         UpdateLinkMenu();
         _editor.OnTyped(this, oldValue);
+
+        // "@fri " in a to-do: a due date
+        if (Type == BlockType.Todo && DueDates.Detect(oldValue, newValue, Today) is { } due)
+        {
+            ApplyDueShortcutCommand.Execute(due);
+            return;
+        }
 
         // Shortcuts only turn plain text into something else (a "- " inside a quote stays text)
         if (Type == BlockType.Paragraph && MarkdownShortcuts.Detect(oldValue, newValue) is { } shortcut)

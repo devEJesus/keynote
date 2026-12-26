@@ -24,6 +24,9 @@ public sealed record BlockProps
     /// <summary>Code: the language, for highlighting ("csharp", "python"...); null = plain text.</summary>
     public string? Language { get; init; }
 
+    /// <summary>To-do: when it's due ("2027-01-15"); null = no date.</summary>
+    public string? Due { get; init; }
+
     /// <summary>Callout: its emoji.</summary>
     public string? Icon { get; init; }
 
@@ -40,9 +43,10 @@ public sealed record BlockProps
         && Icon == other.Icon
         && Collapsed == other.Collapsed
         && Language == other.Language
+        && Due == other.Due
         && RowsEqual(Rows, other.Rows);
 
-    public override int GetHashCode() => HashCode.Combine(Checked, Level, Source, Icon, Collapsed, Language, Rows?.Length);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Checked, Level, Source, Icon), Collapsed, Language, Due, Rows?.Length);
 
     private static bool RowsEqual(string[][]? a, string[][]? b)
     {

@@ -149,6 +149,16 @@ public sealed class BlockService(
         return await UpdatePropsAsync(block, block.Props with { Checked = isChecked }, ct);
     }
 
+    /// <summary>Sets or removes (null) a to-do's due date and returns the saved version.</summary>
+    public async Task<Block> SetDueAsync(Guid id, DateOnly? due, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+        if (block.Type != BlockType.Todo)
+            throw new InvalidOperationException($"Block {id} is not a to-do.");
+
+        return await UpdatePropsAsync(block, block.Props with { Due = due is { } date ? Formatting.DueDates.ToStorage(date) : null }, ct);
+    }
+
     /// <summary>Sets a heading's level (1 = largest, 3 = smallest) and returns the saved version.</summary>
     public async Task<Block> SetHeadingLevelAsync(Guid id, int level, CancellationToken ct = default)
     {
@@ -521,7 +531,7 @@ public sealed class BlockService(
         {
             Level = Math.Clamp(props?.Level ?? MinHeadingLevel, MinHeadingLevel, MaxHeadingLevel)
         },
-        BlockType.Todo => new BlockProps { Checked = props?.Checked ?? false },
+        BlockType.Todo => new BlockProps { Checked = props?.Checked ?? false, Due = props?.Due },
         BlockType.Image => new BlockProps { Source = props?.Source },
         BlockType.Table => new BlockProps { Rows = props?.Rows ?? NewTable(rows: 3, columns: 3) },
         BlockType.Callout => new BlockProps { Icon = props?.Icon ?? DefaultCalloutIcon },

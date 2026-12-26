@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetNote.ViewModels"
+             xmlns:views="using:NetNote.Views"
+             x:Class="NetNote.Views.TasksView"
+             x:DataType="vm:TasksViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.groupTitle">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="2,16,0,4" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.groupTitle.overdue">
+            <Setter Property="Foreground" Value="{DynamicResource FormulaErrorBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="48,40,48,80" MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Text="Tasks" FontSize="32" FontWeight="SemiBold" Margin="2,0,0,4" />
+            <TextBlock Margin="2,0,0,8" FontSize="12" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                       Text="Every to-do of every page. Give one a date by typing @today, @tomorrow, @fri or @2027-01-15 in it." />
+
+            <TextBlock IsVisible="{Binding IsEmpty}" Margin="2,16" Text="No to-dos yet. Type [] and a space in a page to add one."
+                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+
+            <ItemsControl ItemsSource="{Binding Groups}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:TaskGroupViewModel">
+                        <StackPanel>
+                            <TextBlock Classes="groupTitle" Classes.overdue="{Binding IsOverdue}" Text="{Binding Title}" />
+                            <ItemsControl ItemsSource="{Binding Tasks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:TaskItemViewModel">
+                                        <views:TaskRowView />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -19,6 +19,7 @@
     <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+K" Command="{Binding Search.OpenCommand}" />
         <KeyBinding Gesture="Ctrl+D" Command="{Binding Sidebar.OpenTodayCommand}" />
+        <KeyBinding Gesture="Ctrl+T" Command="{Binding ShowTasksCommand}" />
         <KeyBinding Gesture="Ctrl+F" Command="{Binding Editor.Find.OpenCommand, FallbackValue={x:Null}}" />
         <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}" />
         <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}" />
@@ -154,6 +155,21 @@
                     </DockPanel>
                 </Button>
 
+                <Button DockPanel.Dock="Top"
+                        Command="{Binding ShowTasksCommand}"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        Margin="8,0,8,0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="Ctrl+T" FontSize="11" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <TextBlock Text="&#x2611;  Tasks" />
+                    </DockPanel>
+                </Button>
+
                 <!-- The running timer, visible from any page: click to open its page, square to stop -->
                 <DockPanel DockPanel.Dock="Top" Margin="8,2,8,0" IsVisible="{Binding Timer.IsRunning}">
                     <Button DockPanel.Dock="Right" Classes="nav" Content="&#x23F9;" ToolTip.Tip="Stop the timer"
@@ -237,7 +253,7 @@
 
             <!-- Nothing selected -->
             <TextBlock Text="Select a page"
-                       IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}"
+                       IsVisible="{Binding ShowsNothing}"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
                        Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
@@ -245,8 +261,13 @@
             <!-- Selected page: title + blocks.
                  IsVisible sits on a wrapper because setting DataContext on the editor view
                  changes what the other bindings on that same element resolve against. -->
-            <Panel IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Panel IsVisible="{Binding ShowsEditor}">
                 <views:PageEditorView DataContext="{Binding Editor}" />
+            </Panel>
+
+            <!-- Tasks (Ctrl+T): every to-do, by due date -->
+            <Panel IsVisible="{Binding ShowsTasks}">
+                <views:TasksView DataContext="{Binding Tasks}" />
             </Panel>
         </Panel>
 

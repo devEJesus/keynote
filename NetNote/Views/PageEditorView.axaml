@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetNote.ViewModels"
+             xmlns:views="using:NetNote.Views"
              xmlns:behaviors="using:NetNote.Views.Behaviors"
              xmlns:converters="using:NetNote.Views.Converters"
              xmlns:controls="using:NetNote.Views.Controls"
@@ -269,6 +270,27 @@
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
         </Style>
 
+        <!-- A to-do's due chip: shown when it has a date, otherwise only while the row is hovered -->
+        <Style Selector="Button.dueChip">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="4,2,0,0" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.dueChip.has, Grid.blockRow:pointerover Button.dueChip">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.dueChip.today">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.dueChip.overdue">
+            <Setter Property="Foreground" Value="{DynamicResource FormulaErrorBrush}" />
+        </Style>
+
         <!-- Drag handle in front of each block: hidden until the block is hovered -->
         <Style Selector="TextBlock.dragHandle">
             <Setter Property="Opacity" Value="0" />
@@ -414,6 +436,19 @@
                      behaviors:FocusRequest.Caret="{Binding TitleFocusCaret, Mode=TwoWay}"
                      behaviors:BlockKeyboard.Handler="{Binding TitleKeys}" />
 
+            <!-- A Journal day: the to-dos due that day, from any page -->
+            <StackPanel IsVisible="{Binding HasDueThisDay}" Margin="0,0,0,12">
+                <TextBlock Text="Due this day" FontWeight="SemiBold" Margin="2,0,0,2"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <ItemsControl ItemsSource="{Binding DueThisDay}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:TaskItemViewModel">
+                            <views:TaskRowView />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
             <!-- While blocks are selected, this list has the keyboard focus and these keys act on the selection -->
             <Border Focusable="True"
                     Background="Transparent"
@@ -464,8 +499,8 @@
 
                             <DockPanel Grid.Column="2">
                                 <!-- Marker in front of list items -->
-                                <ContentPresenter Content="{Binding TodoPart}" DockPanel.Dock="Left">
-                                    <ContentPresenter.ContentTemplate>
+                                <ContentControl Content="{Binding TodoPart}" DockPanel.Dock="Left">
+                                    <ContentControl.ContentTemplate>
                                         <DataTemplate DataType="vm:BlockViewModel">
                                             <CheckBox DockPanel.Dock="Left"
                                                       IsVisible="{Binding IsTodo}"
@@ -475,11 +510,11 @@
                                                       MinWidth="0"
                                                       Margin="0,0,4,0" />
                                         </DataTemplate>
-                                    </ContentPresenter.ContentTemplate>
-                                </ContentPresenter>
+                                    </ContentControl.ContentTemplate>
+                                </ContentControl>
                                 <!-- Toggle: arrow that shows or hides the nested blocks -->
-                                <ContentPresenter Content="{Binding TogglePart}" DockPanel.Dock="Left">
-                                    <ContentPresenter.ContentTemplate>
+                                <ContentControl Content="{Binding TogglePart}" DockPanel.Dock="Left">
+                                    <ContentControl.ContentTemplate>
                                         <DataTemplate DataType="vm:BlockViewModel">
                                             <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsToggle}"
                                                     Command="{Binding ToggleCollapsedCommand}">
@@ -489,18 +524,18 @@
                                                 </Panel>
                                             </Button>
                                         </DataTemplate>
-                                    </ContentPresenter.ContentTemplate>
-                                </ContentPresenter>
+                                    </ContentControl.ContentTemplate>
+                                </ContentControl>
                                 <!-- Callout: its icon (click for the next one) -->
-                                <ContentPresenter Content="{Binding CalloutPart}" DockPanel.Dock="Left">
-                                    <ContentPresenter.ContentTemplate>
+                                <ContentControl Content="{Binding CalloutPart}" DockPanel.Dock="Left">
+                                    <ContentControl.ContentTemplate>
                                         <DataTemplate DataType="vm:BlockViewModel">
                                             <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsCallout}"
                                                     Content="{Binding CalloutIcon}" Command="{Binding NextCalloutIconCommand}"
                                                     ToolTip.Tip="Change icon" />
                                         </DataTemplate>
-                                    </ContentPresenter.ContentTemplate>
-                                </ContentPresenter>
+                                    </ContentControl.ContentTemplate>
+                                </ContentControl>
                                 <TextBlock DockPanel.Dock="Left"
                                            Classes="marker"
                                            IsVisible="{Binding IsBulleted}"
@@ -510,10 +545,38 @@
                                            IsVisible="{Binding IsNumbered}"
                                            Text="{Binding ListNumber, StringFormat={}{0}.}" />
 
+                                <!-- To-do: its due date, as a chip at the end; click to change or remove it -->
+                                <ContentControl DockPanel.Dock="Right" Content="{Binding DuePart}">
+                                    <ContentControl.ContentTemplate>
+                                        <DataTemplate DataType="vm:BlockViewModel">
+                                            <Button Classes="dueChip" Classes.has="{Binding HasDue}" Classes.overdue="{Binding IsOverdue}"
+                                                    Classes.today="{Binding IsDueToday}" ToolTip.Tip="Due date (or type @fri, @tomorrow...)">
+                                                <Panel>
+                                                    <TextBlock Text="{Binding DueLabel, StringFormat='&#x1F4C5; {0}'}" IsVisible="{Binding HasDue}" />
+                                                    <TextBlock Text="&#x1F4C5;" IsVisible="{Binding !HasDue}" />
+                                                </Panel>
+                                                <Button.Flyout>
+                                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                                        <StackPanel Spacing="4">
+                                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                <Button Content="Today" Command="{Binding DueTodayCommand}" />
+                                                                <Button Content="Tomorrow" Command="{Binding DueTomorrowCommand}" />
+                                                                <Button Content="Next week" Command="{Binding DueNextWeekCommand}" />
+                                                            </StackPanel>
+                                                            <Calendar SelectedDate="{Binding DuePickerDate, Mode=TwoWay}" />
+                                                            <Button Content="Remove date" IsVisible="{Binding HasDue}" Command="{Binding RemoveDueCommand}" />
+                                                        </StackPanel>
+                                                    </Flyout>
+                                                </Button.Flyout>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ContentControl.ContentTemplate>
+                                </ContentControl>
+
                                 <Panel>
                                     <!-- Divider: a line, with an x to remove it -->
-                                    <ContentPresenter Content="{Binding DividerPart}">
-                                        <ContentPresenter.ContentTemplate>
+                                    <ContentControl Content="{Binding DividerPart}">
+                                        <ContentControl.ContentTemplate>
                                             <DataTemplate DataType="vm:BlockViewModel">
                                                 <DockPanel Classes="nonText" IsVisible="{Binding IsDivider}" Background="Transparent">
                                                     <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
@@ -522,12 +585,12 @@
                                                             Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
                                                 </DockPanel>
                                             </DataTemplate>
-                                        </ContentPresenter.ContentTemplate>
-                                    </ContentPresenter>
+                                        </ContentControl.ContentTemplate>
+                                    </ContentControl>
 
                                     <!-- Image: the picture, or a button to choose one -->
-                                    <ContentPresenter Content="{Binding ImagePart}">
-                                        <ContentPresenter.ContentTemplate>
+                                    <ContentControl Content="{Binding ImagePart}">
+                                        <ContentControl.ContentTemplate>
                                             <DataTemplate DataType="vm:BlockViewModel">
                                                 <DockPanel Classes="nonText" IsVisible="{Binding IsImage}" Background="Transparent">
                                                     <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
@@ -544,12 +607,12 @@
                                                     </Panel>
                                                 </DockPanel>
                                             </DataTemplate>
-                                        </ContentPresenter.ContentTemplate>
-                                    </ContentPresenter>
+                                        </ContentControl.ContentTemplate>
+                                    </ContentControl>
 
                                     <!-- Table: grid of cells; right-click a cell for row/column actions -->
-                                    <ContentPresenter Content="{Binding TablePart}">
-                                        <ContentPresenter.ContentTemplate>
+                                    <ContentControl Content="{Binding TablePart}">
+                                        <ContentControl.ContentTemplate>
                                             <DataTemplate DataType="vm:BlockViewModel">
                                                 <DockPanel Classes="nonText" IsVisible="{Binding IsTable}" Background="Transparent" Margin="0,6">
                                                     <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
@@ -639,8 +702,8 @@
                                                 </StackPanel>
                                                 </DockPanel>
                                             </DataTemplate>
-                                        </ContentPresenter.ContentTemplate>
-                                    </ContentPresenter>
+                                        </ContentControl.ContentTemplate>
+                                    </ContentControl>
 
                                     <!-- Text blocks: paragraph, headings, lists, quote, code -->
                                     <Border Classes="blockBody"
@@ -755,8 +818,8 @@
                                             </ContentControl>
 
                                             <!-- Code: language menu in the top right corner -->
-                                                <ContentPresenter Content="{Binding CodePart}">
-                                                    <ContentPresenter.ContentTemplate>
+                                                <ContentControl Content="{Binding CodePart}">
+                                                    <ContentControl.ContentTemplate>
                                                         <DataTemplate DataType="vm:BlockViewModel">
                                                             <Button Classes="language" IsVisible="{Binding IsCode}" Content="{Binding LanguageLabel}">
                                                                 <Button.Flyout>
@@ -775,8 +838,8 @@
                                                                 </Button.Flyout>
                                                             </Button>
                                                         </DataTemplate>
-                                                    </ContentPresenter.ContentTemplate>
-                                                </ContentPresenter>
+                                                    </ContentControl.ContentTemplate>
+                                                </ContentControl>
                                         </Panel>
                                     </Border>
                                 </Panel>
