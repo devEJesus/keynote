@@ -819,6 +819,32 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     /// <summary>Column letters for formulas (A, B, C...), shown above the table.</summary>
     public ObservableCollection<string> TableColumnNames { get; } = [];
 
+    // ---------- Formula bar: the cell being edited ----------
+
+    /// <summary>The cell being edited, for the formula bar under the table; null when none is.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveCell), nameof(ActiveCellName))]
+    public partial TableCellViewModel? ActiveCell { get; private set; }
+
+    public bool HasActiveCell => ActiveCell is not null;
+
+    /// <summary>"D2": the active cell's name in formulas.</summary>
+    public string ActiveCellName => ActiveCell is { } cell && Find(cell) is (>= 0, >= 0) and var (row, column)
+        ? FormulaEngine.ColumnName(column) + (row + 1)
+        : "";
+
+    /// <summary>What a formula can use, shown in the formula bar while one is typed.</summary>
+    public static string FormulaHelp { get; } =
+        string.Join("  ", FormulaEngine.Functions) + "   ·   compare = <> < > <= >=   ·   join text with &   ·   \"text\" in quotes";
+
+    internal void OnCellActiveChanged(TableCellViewModel cell, bool active)
+    {
+        if (active)
+            ActiveCell = cell;
+        else if (ActiveCell == cell)
+            ActiveCell = null;
+    }
+
     // Works out every formula of the table again (a table has at most 100 x 20 cells: always quick)
     private void RecalculateTable()
     {
@@ -851,8 +877,8 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
         // Numbers first (by value), then text (alphabetically); descending is the exact reverse, like Excel
         var sorted = TableRows.Skip(1)
-            .OrderBy(r => FormulaEngine.TryNumber(r.Cells[column].Display, out _) ? 0 : 1)
-            .ThenBy(r => FormulaEngine.TryNumber(r.Cells[column].Display, out var n) ? n : 0)
+            .OrderBy(r => FormulaEngine.TryValue(r.Cells[column].Display, out _) ? 0 : 1)
+            .ThenBy(r => FormulaEngine.TryValue(r.Cells[column].Display, out var n) ? n : 0)
             .ThenBy(r => r.Cells[column].Display, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         if (!ascending)

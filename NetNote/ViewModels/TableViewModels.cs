@@ -40,6 +40,11 @@ public partial class TableCellViewModel : ViewModelBase
     /// <summary>True for cells in the first row; the view shows them bold.</summary>
     [ObservableProperty] public partial bool IsHeader { get; set; }
 
+    /// <summary>True while the cell is being edited: the table's formula bar shows it.</summary>
+    [ObservableProperty] public partial bool IsActive { get; set; }
+
+    partial void OnIsActiveChanged(bool value) => _owner.OnCellActiveChanged(this, value);
+
     /// <summary>Set to focus this cell with the caret at this position (see FocusRequest).</summary>
     [ObservableProperty] public partial int? FocusCaret { get; set; }
 

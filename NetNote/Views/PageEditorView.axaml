@@ -13,6 +13,37 @@
              x:DataType="vm:PageEditorViewModel">
 
     <UserControl.Styles>
+        <!-- The formula bar under a table while a cell is edited -->
+        <Style Selector="Border.formulaBar">
+            <Setter Property="Background" Value="{DynamicResource SoftFillBrush}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+        </Style>
+        <Style Selector="TextBlock.cellName">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.formulaText, TextBlock.formulaResult">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.formulaResult">
+            <Setter Property="Margin" Value="12,0,0,0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.formulaResult.error">
+            <Setter Property="Foreground" Value="{DynamicResource FormulaErrorBrush}" />
+        </Style>
+        <Style Selector="TextBlock.formulaHelp">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+
         <!-- The project strip under a project's title -->
         <Style Selector="WrapPanel.projectStrip TextBlock.stripText">
             <Setter Property="FontSize" Value="12.5" />
@@ -707,6 +738,22 @@
                                                         <Button Classes="tableAdd" Content="+ Row" Command="{Binding AddTableRowCommand}" />
                                                         <Button Classes="tableAdd" Content="+ Column" Command="{Binding AddTableColumnCommand}" />
                                                     </StackPanel>
+                                                    <!-- Formula bar: the cell being edited, its formula's result, and what formulas can use -->
+                                                    <Border DockPanel.Dock="Bottom" Classes="formulaBar" IsVisible="{Binding HasActiveCell}">
+                                                        <StackPanel Spacing="3">
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Left" Classes="cellName" Text="{Binding ActiveCellName}" />
+                                                                <TextBlock DockPanel.Dock="Right" Classes="formulaResult"
+                                                                           Classes.error="{Binding ActiveCell.IsError, FallbackValue=False}"
+                                                                           Text="{Binding ActiveCell.Display, FallbackValue={x:Null}, StringFormat='= {0}'}"
+                                                                           IsVisible="{Binding ActiveCell.IsFormula, FallbackValue=False}" />
+                                                                <TextBlock Classes="formulaText" Text="{Binding ActiveCell.Text, FallbackValue={x:Null}}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                            </DockPanel>
+                                                            <TextBlock Classes="formulaHelp" Text="{x:Static vm:BlockViewModel.FormulaHelp}" TextWrapping="Wrap"
+                                                                       IsVisible="{Binding ActiveCell.IsFormula, FallbackValue=False}" />
+                                                        </StackPanel>
+                                                    </Border>
                                                     <StackPanel>
                                                     <!-- Column letters for formulas, over the columns (the row numbers' width is left free first) -->
                                                     <DockPanel>
@@ -745,6 +792,7 @@
                                                                                              Classes.formula="{Binding IsFormula}"
                                                                                              Classes.header="{Binding IsHeader}"
                                                                                              Text="{Binding Text, Mode=TwoWay}"
+                                                                                             behaviors:CellFocus.Report="True"
                                                                                              behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}">
                                                                                         <!-- Replaces the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work) -->
                                                                                         <TextBox.ContextFlyout>

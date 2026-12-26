@@ -43,9 +43,9 @@ public class ScreenshotTests
 
             | Task | Hours | Rate | Cost |
             | --- | --- | --- | --- |
-            | Design | 6 | 40 | =B2*C2 |
-            | Build | 14 | 40 | =B3*C3 |
-            | Total | =SUM(B2:B3) |  | =SUM(D2:D3) |
+            | Design | 6 | $40 | =B2*C2 |
+            | Build | 14 | $40 | =B3*C3 |
+            | Total | =SUM(B2:B3) |  | =IF(SUM(D2:D3)>700, "Over: "&SUM(D2:D3), SUM(D2:D3)) |
 
             ```csharp
             var total = entries.Sum(e => e.Duration(now));

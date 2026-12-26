@@ -37,6 +37,46 @@ public class TableFormulaTests
     }
 
     [AvaloniaFact]
+    public async Task EditingACell_ShowsTheFormulaBar_WithItsNameAndResult()
+    {
+        var (app, table) = await TableAsync([["Hours", "Rate", "Cost"], ["6", "$40", "=A2*B2"]]);
+        await using var _ = app;
+        var cost = table.TableRows[1].Cells[2];
+        Assert.Equal("$240.00", cost.Display);
+
+        var box = app.Window.GetVisualDescendants().OfType<TextBox>().First(t => t.Classes.Contains("cell") && t.DataContext == cost);
+        box.Focus();
+        await app.SettleAsync();
+
+        Assert.Same(cost, table.ActiveCell);
+        Assert.Equal("C2", table.ActiveCellName);
+        var bar = app.Window.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("formulaBar"));
+        Assert.True(bar.IsEffectivelyVisible);
+        Assert.Contains(bar.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "= $240.00" && t.IsEffectivelyVisible);
+
+        // Typing a new formula updates the result shown in the bar
+        cost.Text = "=IF(A2>5, \"long\", \"short\")";
+        await app.SettleAsync();
+        Assert.Contains(bar.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "= long" && t.IsEffectivelyVisible);
+
+        // Leaving the table hides it
+        app.Window.GetVisualDescendants().OfType<TextBox>().First(t => t.Classes.Contains("title")).Focus();
+        await app.SettleAsync();
+        Assert.Null(table.ActiveCell);
+        Assert.False(bar.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task Sort_ReadsMoneyAsNumbers()
+    {
+        var (app, table) = await TableAsync([["Item", "Cost"], ["a", "$1,200"], ["b", "$90"], ["c", "$300"]]);
+        await using var _ = app;
+
+        table.TableRows[1].Cells[1].SortAscendingCommand.Execute(null);
+        Assert.Equal(["b", "c", "a"], table.TableRows.Skip(1).Select(r => r.Cells[0].Text));
+    }
+
+    [AvaloniaFact]
     public async Task Sort_ByAColumn_AndUndo()
     {
         var (app, table) = await TableAsync([["Name", "Score"], ["b", "10"], ["a", "2"], ["c", "=5*5"]]);
