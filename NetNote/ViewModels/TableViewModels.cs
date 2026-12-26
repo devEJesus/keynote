@@ -5,6 +5,9 @@ using NetNote.Core.Formulas;
 
 namespace NetNote.ViewModels;
 
+/// <summary>Where the keyboard goes from a cell.</summary>
+public enum TableMove { Up, Down, Left, Right, Next, Previous, DownOrNewRow }
+
 /// <summary>One row of a table block.</summary>
 public sealed partial class TableRowViewModel(IEnumerable<TableCellViewModel> cells) : ViewModelBase
 {
@@ -57,9 +60,34 @@ public partial class TableCellViewModel : ViewModelBase
 
     partial void OnTextChanged(string value)
     {
-        if (_initialized)
+        if (_initialized && !_quiet)
             _owner.OnTableChanged();
     }
+
+    private bool _quiet;
+
+    /// <summary>Sets the text without recalculating the table (the caller does it once for many cells).</summary>
+    internal void SetTextQuietly(string text)
+    {
+        _quiet = true;
+        Text = text;
+        _quiet = false;
+    }
+
+    /// <summary>Moves the caret to a neighbouring cell. False when there's none (the key does its usual thing).</summary>
+    public bool Move(TableMove move) => _owner.MoveFromCell(this, move);
+
+    public bool InsertRowBelowAndFocus()
+    {
+        _owner.InsertTableRow(this, offset: 1);
+        return true;
+    }
+
+    /// <summary>
+    /// Pastes the clipboard: cells copied from a spreadsheet (tabs, lines) fill the table from here and null is
+    /// returned; otherwise the text is returned, for the cell to insert at its caret.
+    /// </summary>
+    public Task<string?> PasteAsync() => _owner.PasteIntoTableAsync(this);
 
     [RelayCommand] private void InsertRowAbove() => _owner.InsertTableRow(this, offset: 0);
     [RelayCommand] private void InsertRowBelow() => _owner.InsertTableRow(this, offset: 1);

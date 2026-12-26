@@ -829,13 +829,14 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     public bool HasActiveCell => ActiveCell is not null;
 
     /// <summary>"D2": the active cell's name in formulas.</summary>
-    public string ActiveCellName => ActiveCell is { } cell && Find(cell) is (>= 0, >= 0) and var (row, column)
+    public string ActiveCellName => ActiveCell is { } cell && TryFind(cell) is var (row, column)
         ? FormulaEngine.ColumnName(column) + (row + 1)
         : "";
 
     /// <summary>What a formula can use, shown in the formula bar while one is typed.</summary>
     public static string FormulaHelp { get; } =
-        string.Join("  ", FormulaEngine.Functions) + "   ·   compare = <> < > <= >=   ·   join text with &   ·   \"text\" in quotes";
+        string.Join("\n", FormulaEngine.FunctionGroups.Select(g => $"{g.Group}:  {string.Join("  ", g.Names)}"))
+        + "\nCompare with = <> < > <= >=, join text with &, \"text\" in quotes, dates as 2027-01-15. Click a cell to add it.";
 
     internal void OnCellActiveChanged(TableCellViewModel cell, bool active)
     {
@@ -897,6 +898,109 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
     // Bounds checks mirror BlockService's limits, so the UI never builds a table the service refuses
     private int ColumnCount => TableRows.Count > 0 ? TableRows[0].Cells.Count : 0;
+
+    // ---------- Keyboard and paste in cells ----------
+
+    internal bool MoveFromCell(TableCellViewModel cell, TableMove move)
+    {
+        if (TryFind(cell) is not var (row, column))
+            return false;
+
+        var lastRow = TableRows.Count - 1;
+        var lastColumn = ColumnCount - 1;
+        (int Row, int Column)? target = move switch
+        {
+            TableMove.Up => row > 0 ? (row - 1, column) : null,
+            TableMove.Down => row < lastRow ? (row + 1, column) : null,
+            TableMove.Left => column > 0 ? (row, column - 1) : null,
+            TableMove.Right => column < lastColumn ? (row, column + 1) : null,
+            TableMove.Previous => column > 0 ? (row, column - 1) : row > 0 ? (row - 1, lastColumn) : null,
+            TableMove.Next or TableMove.DownOrNewRow => null,
+            _ => null
+        };
+
+        if (move == TableMove.Next)
+        {
+            if (column < lastColumn)
+                target = (row, column + 1);
+            else if (row < lastRow)
+                target = (row + 1, 0);
+            else
+            {
+                // Tab in the last cell: a new row, like a spreadsheet
+                InsertTableRow(cell, offset: 1);
+                TableRows[^1].Cells[0].FocusCaret = 0;
+                return true;
+            }
+        }
+
+        if (move == TableMove.DownOrNewRow)
+        {
+            if (row < lastRow)
+                target = (row + 1, column);
+            else
+            {
+                InsertTableRow(cell, offset: 1); // focuses the new row's cell in this column
+                return true;
+            }
+        }
+
+        if (target is not var (r, c))
+            return move is TableMove.Up or TableMove.Down or TableMove.Previous; // at the edge: stay, don't leak the key
+
+        var next = TableRows[r].Cells[c];
+        next.FocusCaret = move == TableMove.Left || move == TableMove.Previous ? next.Text.Length : next.Text.Length;
+        return true;
+    }
+
+    /// <summary>
+    /// Pastes the clipboard into the table at <paramref name="cell"/>. Cells copied from a spreadsheet (tab-separated
+    /// columns, one line per row) fill the table from there, adding rows and columns as needed, as one undo step;
+    /// returns null then. Other text is returned for the cell to insert at its caret.
+    /// </summary>
+    internal async Task<string?> PasteIntoTableAsync(TableCellViewModel cell)
+    {
+        var text = await _editor.Clipboard.GetTextAsync();
+        if (string.IsNullOrEmpty(text))
+            return null;
+
+        var lines = text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+        if (lines.Length == 1 && !lines[0].Contains('\t'))
+            return lines[0];
+        if (TryFind(cell) is not var (row, column))
+            return null;
+
+        var before = CaptureState();
+        var grid = lines.Select(line => line.Split('\t')).ToArray();
+        var width = grid.Max(g => g.Length);
+
+        while (ColumnCount < Math.Min(column + width, BlockService.MaxTableColumns))
+            foreach (var tableRow in TableRows)
+                tableRow.Cells.Add(new TableCellViewModel(this, ""));
+        while (TableRows.Count < Math.Min(row + grid.Length, BlockService.MaxTableRows))
+            TableRows.Add(new TableRowViewModel(Enumerable.Range(0, ColumnCount).Select(_ => new TableCellViewModel(this, ""))));
+
+        for (var r = 0; r < grid.Length && row + r < TableRows.Count; r++)
+            for (var c = 0; c < grid[r].Length && column + c < ColumnCount; c++)
+                TableRows[row + r].Cells[column + c].SetTextQuietly(grid[r][c].Trim());
+
+        UpdateTableHeader();
+        ScheduleSave();
+        _editor.RecordStateChange(this, before, CaptureState());
+        return null;
+    }
+
+    private (int Row, int Column)? TryFind(TableCellViewModel cell)
+    {
+        for (var r = 0; r < TableRows.Count; r++)
+        {
+            var c = TableRows[r].Cells.IndexOf(cell);
+            if (c >= 0)
+                return (r, c);
+        }
+
+        return null;
+    }
 
     private (int Row, int Column) Find(TableCellViewModel cell)
     {

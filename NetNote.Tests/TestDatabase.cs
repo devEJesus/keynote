@@ -81,9 +81,22 @@ public sealed class TestDatabase : IAsyncDisposable
     {
         await Services.DisposeAsync();
 
-        // Pooled connections keep the file open; release them so the folder can be deleted
-        SqliteConnection.ClearAllPools();
-        System.IO.Directory.Delete(_directory, recursive: true);
+        // Pooled connections keep the file open; release them so the folder can be deleted.
+        // A query still finishing in the background (a UI test that ends right after a click) can hold it
+        // a moment longer: try again briefly.
+        for (var attempt = 0; ; attempt++)
+        {
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                System.IO.Directory.Delete(_directory, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 20)
+            {
+                await Task.Delay(50);
+            }
+        }
     }
 }
 

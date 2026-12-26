@@ -796,6 +796,7 @@
                                                                                              Classes.header="{Binding IsHeader}"
                                                                                              Text="{Binding Text, Mode=TwoWay}"
                                                                                              behaviors:CellFocus.Report="True"
+                                                                                             behaviors:CellKeyboard.IsEnabled="True"
                                                                                              behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}">
                                                                                         <!-- Replaces the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work) -->
                                                                                         <TextBox.ContextFlyout>

@@ -25,12 +25,21 @@ public static class FormulaEngine
     public const string NameError = "#NAME?";    // an unknown function
     public const string ValueError = "#VALUE!";  // text where a number was needed, or a wrong number of arguments
     public const string SyntaxError = "#ERROR!"; // a formula that can't be read
+    public const string NotFoundError = "#N/A";  // a lookup that found nothing
 
-    public static readonly IReadOnlyList<string> Functions =
+    /// <summary>Every function, by group (the formula bar lists them).</summary>
+    public static readonly IReadOnlyList<(string Group, string[] Names)> FunctionGroups =
     [
-        "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "ROUND", "ABS",
-        "IF", "AND", "OR", "NOT", "SUMIF", "COUNTIF", "CONCAT"
+        ("Math", ["SUM", "AVERAGE", "MIN", "MAX", "MEDIAN", "COUNT", "COUNTA", "COUNTBLANK", "ROUND", "ROUNDUP", "ROUNDDOWN",
+            "INT", "ABS", "MOD", "POWER", "SQRT"]),
+        ("Logic", ["IF", "AND", "OR", "NOT"]),
+        ("Conditional", ["SUMIF", "COUNTIF", "AVERAGEIF"]),
+        ("Lookup", ["VLOOKUP", "XLOOKUP", "MATCH", "INDEX"]),
+        ("Text", ["CONCAT", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM"]),
+        ("Dates", ["TODAY", "DATE", "DAYS", "YEAR", "MONTH", "DAY"])
     ];
+
+    public static readonly IReadOnlyList<string> Functions = FunctionGroups.SelectMany(g => g.Names).ToList();
 
     // Currency symbols a cell may start or end with
     private const string CurrencySymbols = "$€£¥";
@@ -38,9 +47,10 @@ public static class FormulaEngine
     public static bool IsFormula(string? text) => text is { Length: > 1 } && text[0] == '=';
 
     /// <summary>What every cell shows: formulas are replaced by their result (or an error), other cells stay.</summary>
-    public static string[][] Evaluate(string[][] rows)
+    /// <param name="today">For TODAY(); the local date when not given.</param>
+    public static string[][] Evaluate(string[][] rows, DateOnly? today = null)
     {
-        var sheet = new Sheet(rows);
+        var sheet = new Sheet(rows, today ?? DateOnly.FromDateTime(DateTime.Now));
         return rows.Select((row, r) => row.Select((cell, c) => IsFormula(cell) ? Format(sheet.ValueOf(r, c)) : cell).ToArray()).ToArray();
     }
 
@@ -91,6 +101,8 @@ public static class FormulaEngine
 
         return value.Format switch
         {
+            { Kind: 'd' } => DateOnly.FromDayNumber((int)Math.Clamp(Math.Floor(value.Number), 0, DateOnly.MaxValue.DayNumber))
+                .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             { Kind: '%' } => FormatNumber(value.Number * 100) + "%",
             { Kind: '$' } f => FormatCurrency(value.Number, f),
             _ => FormatNumber(value.Number)
@@ -110,6 +122,7 @@ public static class FormulaEngine
     private readonly record struct NumberFormat(char Kind, string Symbol = "", bool Prefix = true)
     {
         public static readonly NumberFormat Percent = new('%');
+        public static readonly NumberFormat Date = new('d'); // the number is a day (DateOnly.DayNumber)
     }
 
     /// <summary>A number (maybe formatted), TRUE/FALSE, a text, an empty cell, or an error.</summary>
@@ -136,6 +149,10 @@ public static class FormulaEngine
             return Value.Bool(true);
         if (t.Equals("FALSE", StringComparison.OrdinalIgnoreCase))
             return Value.Bool(false);
+
+        // "2027-01-15": a date
+        if (t.Length == 10 && DateOnly.TryParseExact(t, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return new Value(date.DayNumber, Format: NumberFormat.Date);
 
         // "15%"
         if (t.EndsWith('%') && TryNumber(t[..^1], out var percent))
@@ -167,8 +184,10 @@ public static class FormulaEngine
 
     // ---------- Evaluation ----------
 
-    private sealed class Sheet(string[][] rows)
+    private sealed class Sheet(string[][] rows, DateOnly today)
     {
+        public DateOnly Today { get; } = today;
+
         private readonly Dictionary<(int, int), Value> _done = [];
         private readonly HashSet<(int, int)> _inProgress = [];
 
@@ -357,14 +376,16 @@ public static class FormulaEngine
 
         private Value Function(string name)
         {
-            // Arguments: expressions or ranges (a range gives every cell in it, row by row)
+            // Arguments: expressions or ranges (a range gives every cell in it, row by row, and its shape)
             var args = new List<List<Value>>();
+            var shapes = new List<(int Rows, int Columns)>();
             SkipSpaces();
             if (!TryEat(')'))
             {
                 do
                 {
-                    args.Add(Argument());
+                    args.Add(Argument(out var shape));
+                    shapes.Add(shape);
                 } while (TryEat(','));
                 Expect(')');
             }
@@ -372,10 +393,140 @@ public static class FormulaEngine
             return name switch
             {
                 "IF" => If(args),
-                "SUMIF" or "COUNTIF" => CountOrSumIf(name, args),
+                "SUMIF" or "COUNTIF" or "AVERAGEIF" => CountOrSumIf(name, args),
                 "CONCAT" => Concat(args),
+                "VLOOKUP" or "XLOOKUP" or "MATCH" or "INDEX" => Lookup(name, args, shapes),
+                "LEN" or "LEFT" or "RIGHT" or "MID" or "UPPER" or "LOWER" or "TRIM" => TextFunction(name, args),
+                "TODAY" or "DATE" or "DAYS" or "YEAR" or "MONTH" or "DAY" => DateFunction(name, args),
+                "COUNTA" => new Value(args.SelectMany(a => a).Count(v => !v.IsEmpty)),
+                "COUNTBLANK" => new Value(args.SelectMany(a => a).Count(v => v.IsEmpty || v.Text == "")),
                 _ => Aggregate(name, args.SelectMany(a => a).ToList())
             };
+        }
+
+        // One value per argument, or null if an argument is a range or missing
+        private static Value[]? Singles(List<List<Value>> args, int min, int max)
+        {
+            if (args.Count < min || args.Count > max || args.Any(a => a.Count != 1))
+                return null;
+            return args.Select(a => a[0].IsEmpty ? new Value(0) : a[0]).ToArray();
+        }
+
+        private static Value? FirstError(IEnumerable<Value> values) =>
+            values.FirstOrDefault(v => v.Error is not null) is { Error: not null } failed ? failed : null;
+
+        private Value DateFunction(string name, List<List<Value>> args)
+        {
+            if (name == "TODAY")
+                return args.Count == 0 ? new Value(sheet.Today.DayNumber, Format: NumberFormat.Date) : Value.Fail(ValueError);
+
+            var counts = name switch { "DATE" => 3, "DAYS" => 2, _ => 1 };
+            if (Singles(args, counts, counts) is not { } v)
+                return Value.Fail(ValueError);
+            if (FirstError(v) is { } error)
+                return error;
+            if (v.Any(x => x.Text is not null))
+                return Value.Fail(ValueError);
+
+            try
+            {
+                if (name == "DATE")
+                    return new Value(new DateOnly((int)v[0].Number, (int)v[1].Number, (int)v[2].Number).DayNumber, Format: NumberFormat.Date);
+                if (name == "DAYS")
+                    return new Value(Math.Floor(v[0].Number) - Math.Floor(v[1].Number));
+
+                var date = DateOnly.FromDayNumber((int)Math.Floor(v[0].Number));
+                return new Value(name switch { "YEAR" => date.Year, "MONTH" => date.Month, _ => date.Day });
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return Value.Fail(ValueError);
+            }
+        }
+
+        private static Value TextFunction(string name, List<List<Value>> args)
+        {
+            var (min, max) = name switch { "LEFT" or "RIGHT" => (1, 2), "MID" => (3, 3), _ => (1, 1) };
+            if (Singles(args, min, max) is not { } v)
+                return Value.Fail(ValueError);
+            if (FirstError(v) is { } error)
+                return error;
+
+            var text = v[0].IsEmpty ? "" : Format(v[0]);
+            int Count(int i, int fallback) => i < v.Length ? (int)Math.Max(0, v[i].Number) : fallback;
+            return name switch
+            {
+                "LEN" => new Value(text.Length),
+                "UPPER" => new Value(0, Text: text.ToUpperInvariant()),
+                "LOWER" => new Value(0, Text: text.ToLowerInvariant()),
+                "TRIM" => new Value(0, Text: string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries))),
+                "LEFT" => new Value(0, Text: text[..Math.Min(text.Length, Count(1, 1))]),
+                "RIGHT" => new Value(0, Text: text[^Math.Min(text.Length, Count(1, 1))..]),
+                _ => MidOf(text, (int)v[1].Number, Count(2, 0))
+            };
+        }
+
+        private static Value MidOf(string text, int start, int length)
+        {
+            if (start < 1)
+                return Value.Fail(ValueError);
+            var from = Math.Min(text.Length, start - 1);
+            return new Value(0, Text: text.Substring(from, Math.Min(length, text.Length - from)));
+        }
+
+        /// <summary>
+        /// VLOOKUP(value, table, column) and XLOOKUP(value, look in, return from[, if not found]): exact matches
+        /// (text in any case). MATCH(value, range): the position (from 1). INDEX(range, row[, column]).
+        /// </summary>
+        private static Value Lookup(string name, List<List<Value>> args, List<(int Rows, int Columns)> shapes)
+        {
+            static bool Same(Value cell, Value wanted) => !cell.IsEmpty && cell.Error is null && Compare(cell, wanted) == 0;
+
+            switch (name)
+            {
+                case "VLOOKUP" when args.Count is 3 or 4 && args[0].Count == 1 && args[2].Count == 1:
+                {
+                    var (rows, columns) = shapes[1];
+                    var column = (int)args[2][0].Number;
+                    if (column < 1 || column > columns)
+                        return Value.Fail(RefError);
+                    for (var r = 0; r < rows; r++)
+                        if (Same(args[1][r * columns], args[0][0]))
+                            return Found(args[1][r * columns + column - 1]);
+                    return Value.Fail(NotFoundError);
+                }
+                case "XLOOKUP" when args.Count is 3 or 4 && args[0].Count == 1:
+                {
+                    if (args[1].Count != args[2].Count)
+                        return Value.Fail(ValueError);
+                    for (var i = 0; i < args[1].Count; i++)
+                        if (Same(args[1][i], args[0][0]))
+                            return Found(args[2][i]);
+                    return args.Count == 4 && args[3].Count == 1 ? Found(args[3][0]) : Value.Fail(NotFoundError);
+                }
+                case "MATCH" when args.Count is 2 or 3 && args[0].Count == 1:
+                {
+                    for (var i = 0; i < args[1].Count; i++)
+                        if (Same(args[1][i], args[0][0]))
+                            return new Value(i + 1);
+                    return Value.Fail(NotFoundError);
+                }
+                case "INDEX" when args.Count is 2 or 3 && args[1].Count == 1 && (args.Count == 2 || args[2].Count == 1):
+                {
+                    var (rows, columns) = shapes[0];
+                    var row = (int)args[1][0].Number;
+                    var column = args.Count == 3 ? (int)args[2][0].Number : 1;
+                    if (rows == 1 && args.Count == 2) // INDEX(A1:E1, 3): the third of a row
+                        (row, column) = (1, row);
+                    if (row < 1 || row > rows || column < 1 || column > columns)
+                        return Value.Fail(RefError);
+                    return Found(args[0][(row - 1) * columns + column - 1]);
+                }
+                default:
+                    return Value.Fail(ValueError);
+            }
+
+            static Value Found(Value value) => value.IsEmpty ? new Value(0, Text: "") : value;
         }
 
         private static Value If(List<List<Value>> args)
@@ -396,7 +547,7 @@ public static class FormulaEngine
         // SUMIF(range, criterion[, sum range]) and COUNTIF(range, criterion)
         private static Value CountOrSumIf(string name, List<List<Value>> args)
         {
-            var isSum = name == "SUMIF";
+            var isSum = name is "SUMIF" or "AVERAGEIF";
             if (args.Count < 2 || args.Count > (isSum ? 3 : 2) || args[1].Count != 1)
                 return Value.Fail(ValueError);
 
@@ -428,7 +579,12 @@ public static class FormulaEngine
                 }
             }
 
-            return isSum ? new Value(sum, Format: format) : new Value(count);
+            return name switch
+            {
+                "SUMIF" => new Value(sum, Format: format),
+                "AVERAGEIF" => count == 0 ? Value.Fail(DivError) : new Value(sum / count, Format: format),
+                _ => new Value(count)
+            };
         }
 
         private static Value Concat(List<List<Value>> args)
@@ -462,6 +618,15 @@ public static class FormulaEngine
                 "MAX" => Formatted(plain.Count == 0 ? 0 : plain.Max()),
                 "COUNT" => new Value(plain.Count),
                 "ABS" when plain.Count == 1 => Formatted(Math.Abs(plain[0])),
+                "MEDIAN" => plain.Count == 0 ? Value.Fail(ValueError) : Formatted(Median(plain)),
+                "INT" when plain.Count == 1 => Formatted(Math.Floor(plain[0])),
+                "SQRT" when plain.Count == 1 => plain[0] < 0 ? Value.Fail(ValueError) : new Value(Math.Sqrt(plain[0])),
+                "POWER" when plain.Count == 2 => new Value(Math.Pow(plain[0], plain[1])),
+                "MOD" when plain.Count == 2 => plain[1] == 0 ? Value.Fail(DivError)
+                    : new Value(plain[0] - plain[1] * Math.Floor(plain[0] / plain[1])),
+                "ROUNDUP" or "ROUNDDOWN" when plain.Count is 1 or 2 => Formatted(RoundAway(plain[0],
+                    (int)Math.Clamp(plain.ElementAtOrDefault(1), 0, 10), up: name == "ROUNDUP")),
+                "INT" or "SQRT" or "POWER" or "MOD" or "ROUNDUP" or "ROUNDDOWN" => Value.Fail(ValueError),
                 "ROUND" when plain.Count is 1 or 2 =>
                     new Value(Math.Round(plain[0], (int)Math.Clamp(plain.ElementAtOrDefault(1), 0, 10), MidpointRounding.AwayFromZero),
                         Format: numbers[0].Format),
@@ -469,6 +634,22 @@ public static class FormulaEngine
                 "ABS" or "ROUND" => Value.Fail(ValueError),
                 _ => Value.Fail(NameError)
             };
+        }
+
+        private static double Median(List<double> values)
+        {
+            var sorted = values.Order().ToList();
+            var middle = sorted.Count / 2;
+            return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+        }
+
+        // ROUNDUP: away from zero; ROUNDDOWN: towards zero (like a spreadsheet)
+        private static double RoundAway(double value, int digits, bool up)
+        {
+            var scale = Math.Pow(10, digits);
+            var scaled = Math.Abs(value) * scale;
+            var rounded = (up ? Math.Ceiling(Math.Round(scaled, 9)) : Math.Floor(Math.Round(scaled, 9))) / scale;
+            return Math.Sign(value) * rounded;
         }
 
         private static Value Logic(string name, List<Value> values)
@@ -546,8 +727,9 @@ public static class FormulaEngine
             };
         }
 
-        private List<Value> Argument()
+        private List<Value> Argument(out (int Rows, int Columns) shape)
         {
+            shape = (1, 1);
             SkipSpaces();
             var start = _at;
             var first = Word();
@@ -558,6 +740,7 @@ public static class FormulaEngine
                 if (!TryCell(Word(), out var r2, out var c2))
                     throw new FormatException();
 
+                shape = (Math.Abs(r2 - r1) + 1, Math.Abs(c2 - c1) + 1);
                 var cells = new List<Value>();
                 for (var r = Math.Min(r1, r2); r <= Math.Max(r1, r2); r++)
                     for (var c = Math.Min(c1, c2); c <= Math.Max(c1, c2); c++)
@@ -594,6 +777,16 @@ public static class FormulaEngine
         /// </summary>
         private static NumberFormat? ResultFormat(NumberFormat? left, NumberFormat? right, char op)
         {
+            // Dates: a date plus or minus days is a date; a date minus a date is a number of days
+            bool leftDate = left is { Kind: 'd' }, rightDate = right is { Kind: 'd' };
+            if (leftDate || rightDate)
+                return op switch
+                {
+                    '+' when leftDate != rightDate => NumberFormat.Date,
+                    '-' when leftDate && !rightDate => NumberFormat.Date,
+                    _ => null
+                };
+
             if (op is '+' or '-')
                 return left ?? right;
 
