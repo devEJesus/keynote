@@ -82,10 +82,11 @@ public class NotionImportTests
         Assert.Contains(PageLinks.UrlFor(top[1].Id), links.Content);
         Assert.NotNull(blocks.Single(b => b.Type == BlockType.Image).Props.Source);
 
-        // The database: a table with every row (from the _all file), and the row's page as a subpage
+        // The database: a table with every row (from the _all file), and the row's page as a subpage, linked from its title
         var table = Assert.Single(await db.Blocks.GetByPageAsync(top[1].Id));
-        Assert.Equal([["Name", "Status"], ["Write", "Done"], ["Review, then ship", "In \"progress\""]], table.Props.Rows);
-        Assert.Equal(["Write"], (await db.Pages.GetChildrenAsync(top[1].Id)).Select(p => p.Title));
+        var write = Assert.Single(await db.Pages.GetChildrenAsync(top[1].Id));
+        Assert.Equal("Write", write.Title);
+        Assert.Equal([["Name", "Status"], [PageLinks.Markdown("Write", write.Id), "Done"], ["Review, then ship", "In \"progress\""]], table.Props.Rows);
     }
 
     [Fact]

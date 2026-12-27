@@ -15,8 +15,10 @@ namespace NetNote.Core.Services;
 /// imported files become links between the new pages.
 /// <para>
 /// Notion's export adds a few things on top: names end with Notion's id ("Meeting notes 1a2b…"), which is
-/// removed; databases come as CSV files, which become tables (with each row's page as a subpage); callouts and
-/// toggles are HTML, which the Markdown reader turns into callout and toggle blocks.
+/// removed (and kept to turn Notion links and relations into links between the new pages); databases come as CSV
+/// files, which become tables, tidied up (dates, checkboxes, relations); a database a page links to on a line of its own
+/// is shown in that page, where Notion shows it; callouts and toggles are HTML, which the Markdown reader turns into
+/// callout and toggle blocks. An export of one page is that page, not a page holding it.
 /// </para>
 /// </summary>
 public sealed partial class ImportService(PageService pages, BlockService blocks)
@@ -25,16 +27,38 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
 
     private sealed record ImportFile(string Path, Page Page, FileKind Kind, bool TitleFromHeading);
 
+    private sealed record Entry(string Path, FileKind Kind);
+
+    /// <summary>The pages of one folder: files that become pages (with the folder holding their subpages), and folders without a file.</summary>
+    private sealed record Level(List<(Entry Entry, string? OwnFolder)> Entries, List<string> LooseFolders);
+
+    /// <summary>What one import knows while it runs, from finding the files to saving the last block.</summary>
+    private sealed class Run(bool notion)
+    {
+        public bool Notion { get; } = notion;
+        public List<ImportFile> Files { get; } = [];
+
+        /// <summary>Notion's id of each imported page (32 lower-case hex digits), to resolve Notion links and relations.</summary>
+        public Dictionary<string, Guid> NotionPages { get; } = [];
+
+        /// <summary>Databases shown inside the page that links them (see <see cref="DatabaseKey"/>), not as pages of their own.</summary>
+        public HashSet<string> Embedded { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Guid? PageWithNotionId(string id) => NotionPages.TryGetValue(id, out var page) ? page : null;
+    }
+
     /// <summary>Imports everything under a new top-level page named after the folder. Returns that page.</summary>
     public Task<Page> ImportFolderAsync(string folder, CancellationToken ct = default)
     {
         folder = Path.GetFullPath(folder);
-        return ImportAsync(folder, CleanName(Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar))), ct);
+        return ImportAsync(folder, CleanName(Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar))),
+            new Run(notion: false), unwrapSingle: false, ct);
     }
 
     /// <summary>
     /// Imports a Notion export: the .zip from "Export → Markdown &amp; CSV" (Notion sometimes puts the export in
-    /// zips inside the zip; those are opened too). Everything goes under a new top-level page.
+    /// zips inside the zip; those are opened too). Everything goes under a new top-level page, unless the export
+    /// is a single page or database: that one becomes the top-level page. Returns the page to show.
     /// </summary>
     public async Task<Page> ImportNotionZipAsync(string zipPath, CancellationToken ct = default)
     {
@@ -43,7 +67,9 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
         {
             ExtractAll(zipPath, folder);
             var name = Path.GetFileNameWithoutExtension(zipPath);
-            return await ImportAsync(folder, name.StartsWith("Export-", StringComparison.OrdinalIgnoreCase) ? "Notion import" : CleanName(name), ct);
+            // "Export-<id>" and "ExportBlock-<id>" are names Notion makes up
+            var title = GeneratedExportName().IsMatch(name) ? "Notion import" : CleanName(name);
+            return await ImportAsync(folder, title, new Run(notion: true), unwrapSingle: true, ct);
         }
         finally
         {
@@ -52,69 +78,105 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
         }
     }
 
-    private async Task<Page> ImportAsync(string folder, string title, CancellationToken ct)
+    private async Task<Page> ImportAsync(string folder, string title, Run run, bool unwrapSingle, CancellationToken ct)
     {
-        var root = (await pages.CreateAsync(title, null))!;
+        if (run.Notion)
+            FindEmbeddedDatabases(folder, run);
+
+        // An export of one page (or one database) is that page, not a page that holds it
+        var root = unwrapSingle && Plan(folder, run) is { } plan && plan.Entries.Count + plan.LooseFolders.Count == 1
+            ? null
+            : (await pages.CreateAsync(title, null))!;
 
         // Pages first, so links between files can point at pages that already exist
-        var files = new List<ImportFile>();
-        await CreatePagesAsync(folder, root.Id, files, ct);
-        var pageByFile = files.ToDictionary(f => f.Path, f => f.Page.Id, StringComparer.OrdinalIgnoreCase);
+        var created = await CreatePagesAsync(folder, root?.Id, run, ct);
+        var pageByFile = run.Files.ToDictionary(f => f.Path, f => f.Page.Id, StringComparer.OrdinalIgnoreCase);
 
         // Pages link to "Tasks.csv", but the rows were read from "Tasks_all.csv": both mean the same page
-        foreach (var file in files.Where(f => f.Kind == FileKind.Csv && f.Path.EndsWith("_all.csv", StringComparison.OrdinalIgnoreCase)))
+        foreach (var file in run.Files.Where(f => f.Kind == FileKind.Csv && f.Path.EndsWith("_all.csv", StringComparison.OrdinalIgnoreCase)))
             pageByFile.TryAdd(file.Path[..^"_all.csv".Length] + ".csv", file.Page.Id);
 
-        foreach (var file in files)
+        foreach (var file in run.Files)
         {
             if (file.Kind == FileKind.Csv)
-                await ImportTableAsync(file, ct);
+                await ImportTableAsync(file, run, ct);
             else
-                await ImportBlocksAsync(file, pageByFile, ct);
+                await ImportBlocksAsync(file, pageByFile, run, ct);
         }
 
-        return root;
+        return root ?? created[0];
     }
 
-    private async Task CreatePagesAsync(string folder, Guid parentId, List<ImportFile> files, CancellationToken ct)
+    private Level Plan(string folder, Run run)
     {
         var subfolders = Directory.GetDirectories(folder).Where(ContainsPages).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
         // Notion exports a database twice: "Tasks.csv" (the current view) and "Tasks_all.csv" (every row): take all
         var csvFiles = Directory.GetFiles(folder, "*.csv");
-        var entries = Directory.GetFiles(folder, "*.md").Select(f => (Path: f, Kind: FileKind.Markdown))
+        var found = Directory.GetFiles(folder, "*.md").Select(f => new Entry(f, FileKind.Markdown))
             .Concat(csvFiles
                 .Where(f => !csvFiles.Contains(Path.Combine(folder, Path.GetFileNameWithoutExtension(f) + "_all.csv"), StringComparer.OrdinalIgnoreCase))
-                .Select(f => (Path: f, Kind: FileKind.Csv)))
+                .Where(f => !run.Embedded.Contains(DatabaseKey(f))) // shown in the page that links it
+                .Select(f => new Entry(f, FileKind.Csv)))
             .OrderBy(e => CleanName(Stem(e.Path)), StringComparer.OrdinalIgnoreCase);
 
-        foreach (var (file, kind) in entries)
+        // "Projects.md" + "Projects/": the folder holds that page's subpages (for a database: its rows' pages)
+        var entries = new List<(Entry, string?)>();
+        foreach (var entry in found)
         {
-            var heading = kind == FileKind.Markdown ? await TitleHeadingAsync(file, ct) : null;
-            var page = (await pages.CreateAsync(heading ?? CleanName(Stem(file)), parentId))!;
-            files.Add(new ImportFile(file, page, kind, heading is not null));
-
-            // "Projects.md" + "Projects/": the folder holds that page's subpages (for a database: its rows' pages)
-            var own = subfolders.FirstOrDefault(d => string.Equals(Path.GetFileName(d), Stem(file), StringComparison.OrdinalIgnoreCase));
+            var own = subfolders.FirstOrDefault(d => string.Equals(Path.GetFileName(d), Stem(entry.Path), StringComparison.OrdinalIgnoreCase));
             if (own is not null)
-            {
                 subfolders.Remove(own);
-                await CreatePagesAsync(own, page.Id, files, ct);
-            }
+            entries.Add((entry, own));
+        }
+
+        return new Level(entries, subfolders);
+    }
+
+    private async Task<List<Page>> CreatePagesAsync(string folder, Guid? parentId, Run run, CancellationToken ct)
+    {
+        var level = Plan(folder, run);
+        var created = new List<Page>();
+
+        foreach (var (entry, ownFolder) in level.Entries)
+        {
+            var heading = entry.Kind == FileKind.Markdown ? await TitleHeadingAsync(entry.Path, ct) : null;
+            var page = (await pages.CreateAsync(heading ?? CleanName(Stem(entry.Path)), parentId))!;
+            created.Add(page);
+            run.Files.Add(new ImportFile(entry.Path, page, entry.Kind, heading is not null));
+            RememberNotionId(run, Stem(entry.Path), page);
+
+            if (ownFolder is not null)
+                await CreatePagesAsync(ownFolder, page.Id, run, ct);
         }
 
         // Folders without a page of their own become one
-        foreach (var subfolder in subfolders)
+        foreach (var subfolder in level.LooseFolders)
         {
             var page = (await pages.CreateAsync(CleanName(Path.GetFileName(subfolder)), parentId))!;
-            await CreatePagesAsync(subfolder, page.Id, files, ct);
+            created.Add(page);
+            RememberNotionId(run, Path.GetFileName(subfolder), page);
+            await CreatePagesAsync(subfolder, page.Id, run, ct);
         }
+
+        return created;
     }
 
-    private async Task ImportBlocksAsync(ImportFile file, Dictionary<string, Guid> pageByFile, CancellationToken ct)
+    // "Quiz 1 30ba…c3f" → the page for Notion links to "…/30ba…c3f"
+    private static void RememberNotionId(Run run, string name, Page page)
+    {
+        if (run.Notion && NotionId().Match(name) is { Success: true } id)
+            run.NotionPages.TryAdd(id.Value.Trim().ToLowerInvariant(), page.Id);
+    }
+
+    private async Task ImportBlocksAsync(ImportFile file, Dictionary<string, Guid> pageByFile, Run run, CancellationToken ct)
     {
         var folder = Path.GetDirectoryName(file.Path)!;
-        var markdown = ImportedFileLink().Replace(await File.ReadAllTextAsync(file.Path, ct), match =>
+        var text = await File.ReadAllTextAsync(file.Path, ct);
+        if (run.Notion)
+            text = NotionLinks.Rewrite(text, run.PageWithNotionId);
+
+        var markdown = ImportedFileLink().Replace(text, match =>
             ResolveFile(folder, match.Groups["url"].Value) is { } target && pageByFile.TryGetValue(target, out var id)
                 ? $"]({PageLinks.UrlFor(id)})"
                 : match.Value);
@@ -122,37 +184,131 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
         var parsed = MarkdownReader.Read(markdown).ToList();
         if (file.TitleFromHeading)
         {
-            // The "# Title" line is the page title. The other headings were written one level down
-            // under it (like NetNote's export does), so they move back up one level.
+            // The "# Title" line is the page title
             parsed.RemoveAt(0);
-            parsed = parsed.Select(b => b.Type == BlockType.Heading
-                ? b with { Props = b.Props with { Level = Math.Max(1, (b.Props.Level ?? 2) - 1) } }
-                : b).ToList();
+
+            // NetNote's export (and notes that follow the same habit) writes the other headings one level down under
+            // it, so they move back up one level. Notion writes them as they are: "##" is a heading 2.
+            if (!run.Notion)
+                parsed = parsed.Select(b => b.Type == BlockType.Heading
+                    ? b with { Props = b.Props with { Level = Math.Max(1, (b.Props.Level ?? 2) - 1) } }
+                    : b).ToList();
         }
+
+        if (run.Notion)
+            parsed = await EmbedDatabasesAsync(parsed, folder, run, ct);
 
         if (parsed.Count > 0)
             await blocks.InsertParsedAsync(file.Page.Id, null, parsed, link => ResolveFile(folder, link), ct);
     }
 
-    /// <summary>A database (CSV) becomes table blocks; tables are split to stay within the table size limits.</summary>
-    private async Task ImportTableAsync(ImportFile file, CancellationToken ct)
+    /// <summary>A database (CSV) becomes table blocks on its page; tables are split to stay within the table size limits.</summary>
+    private async Task ImportTableAsync(ImportFile file, Run run, CancellationToken ct)
     {
-        var rows = ReadCsv(await File.ReadAllTextAsync(file.Path, ct));
+        var tables = await TablesAsync(file.Path, run, 0, run.Notion ? RowPages(file.Path, run) : null, ct);
+        if (tables.Count > 0)
+            await blocks.InsertParsedAsync(file.Page.Id, null, tables, ct: ct);
+    }
+
+    private async Task<List<ParsedBlock>> TablesAsync(
+        string csvPath, Run run, int depth, IReadOnlyDictionary<string, Guid>? rowPages, CancellationToken ct)
+    {
+        var rows = ReadCsv(await File.ReadAllTextAsync(csvPath, ct));
         if (rows.Count == 0)
-            return;
+            return [];
 
         var columns = Math.Min(rows.Max(r => r.Length), BlockService.MaxTableColumns);
-        var cells = rows.Select(r => Enumerable.Range(0, columns).Select(c => c < r.Length ? r[c] : "").ToArray()).ToList();
+        var cells = rows.Select(r => Enumerable.Range(0, columns).Select(c => c < r.Length ? r[c] : "").ToArray()).ToArray();
+        if (run.Notion)
+            cells = NotionCsv.Clean(cells, run.PageWithNotionId);
+
+        // A row that has a page of its own links to it from its title
+        if (rowPages is not null)
+            foreach (var row in cells.Skip(1))
+                if (rowPages.TryGetValue(row[0], out var page))
+                    row[0] = PageLinks.Markdown(row[0], page);
+
         var header = cells[0];
 
         // Big databases become several tables; each repeats the header row, so every part reads on its own
-        var tables = cells.Skip(1)
+        return cells.Skip(1)
             .Chunk(BlockService.MaxTableRows - 1)
             .DefaultIfEmpty([]) // a database with no rows still shows its columns
-            .Select(part => new ParsedBlock(BlockType.Table, "", new BlockProps { Rows = part.Prepend(header).ToArray() }, 0))
+            .Select(part => new ParsedBlock(BlockType.Table, "", new BlockProps { Rows = part.Prepend(header).ToArray() }, depth))
             .ToList();
+    }
 
-        await blocks.InsertParsedAsync(file.Page.Id, null, tables, ct: ct);
+    // The pages of a database's rows (the md files in its folder), by title; a title shared by two rows can't link
+    private static Dictionary<string, Guid> RowPages(string csvPath, Run run)
+    {
+        var ownFolder = Path.Combine(Path.GetDirectoryName(csvPath)!, Stem(csvPath));
+        return run.Files
+            .Where(f => f.Kind == FileKind.Markdown && string.Equals(Path.GetDirectoryName(f.Path), ownFolder, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(f => f.Page.Title)
+            .Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.Single().Page.Id);
+    }
+
+    // ---------- Databases shown inside pages ----------
+
+    // A line holding only a link to a database: Notion's way to write "this page shows that database here"
+    private static void FindEmbeddedDatabases(string folder, Run run)
+    {
+        foreach (var md in Directory.EnumerateFiles(folder, "*.md", SearchOption.AllDirectories))
+            foreach (Match link in LinkLineToDatabase().Matches(File.ReadAllText(md)))
+            {
+                if (ResolveFile(Path.GetDirectoryName(md)!, link.Groups["url"].Value) is not { } csv)
+                    continue;
+
+                // With pages for its rows, the database stays a page (those are its subpages)
+                var key = DatabaseKey(csv);
+                if (DataFile(key) is not null && !HasRowPages(key))
+                    run.Embedded.Add(key);
+            }
+    }
+
+    private async Task<List<ParsedBlock>> EmbedDatabasesAsync(List<ParsedBlock> parsed, string folder, Run run, CancellationToken ct)
+    {
+        var result = new List<ParsedBlock>(parsed.Count);
+        foreach (var block in parsed)
+        {
+            if (block.Type == BlockType.Paragraph && DatabaseLink().Match(block.Content) is { Success: true } link
+                && ResolveFile(folder, link.Groups["url"].Value) is { } csv
+                && run.Embedded.Contains(DatabaseKey(csv)) && DataFile(DatabaseKey(csv)) is { } data)
+            {
+                // Like Notion: the database's name over its table
+                var name = link.Groups["name"].Value.Trim();
+                if (name.Length > 0)
+                    result.Add(new ParsedBlock(BlockType.Heading, name, new BlockProps { Level = 3 }, block.Depth));
+                result.AddRange(await TablesAsync(data, run, block.Depth, rowPages: null, ct));
+            }
+            else
+            {
+                result.Add(block);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>A database's CSV as one name for its "Tasks.csv" and "Tasks_all.csv" files.</summary>
+    private static string DatabaseKey(string csvPath)
+    {
+        var full = Path.GetFullPath(csvPath);
+        return full.EndsWith("_all.csv", StringComparison.OrdinalIgnoreCase) ? full[..^"_all.csv".Length] + ".csv" : full;
+    }
+
+    // The file with every row: "Tasks_all.csv" if there is one, else "Tasks.csv"
+    private static string? DataFile(string key)
+    {
+        var all = key[..^".csv".Length] + "_all.csv";
+        return File.Exists(all) ? all : File.Exists(key) ? key : null;
+    }
+
+    private static bool HasRowPages(string key)
+    {
+        var rows = key[..^".csv".Length];
+        return Directory.Exists(rows) && Directory.EnumerateFiles(rows, "*.md", SearchOption.AllDirectories).Any();
     }
 
     // ---------- Names, files ----------
@@ -280,6 +436,17 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
     [GeneratedRegex(@"\]\((?<url>[^)\s]+\.(md|csv))\)", RegexOptions.IgnoreCase)]
     private static partial Regex ImportedFileLink();
 
+    // "[Tasks](Tasks%200123….csv)" alone on a line (in the file's text), and as the text of a block
+    [GeneratedRegex(@"^[ \t]*\[(?<name>[^\]\r\n]*)\]\((?<url>[^)\s]+\.csv)\)[ \t]*\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex LinkLineToDatabase();
+
+    [GeneratedRegex(@"^\[(?<name>[^\]]*)\]\((?<url>[^)\s]+\.csv)\)$", RegexOptions.IgnoreCase)]
+    private static partial Regex DatabaseLink();
+
     [GeneratedRegex(@"\s[0-9a-f]{32}$", RegexOptions.IgnoreCase)]
     private static partial Regex NotionId();
+
+    // The names Notion gives its exports: "Export-<uuid>.zip", "ExportBlock-<uuid>.zip"
+    [GeneratedRegex(@"^Export(Block)?-", RegexOptions.IgnoreCase)]
+    private static partial Regex GeneratedExportName();
 }
