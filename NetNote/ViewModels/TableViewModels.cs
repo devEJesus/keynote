@@ -15,7 +15,12 @@ public sealed partial class TableRowViewModel(BlockViewModel owner, IEnumerable<
     public ObservableCollection<TableCellViewModel> Cells { get; } = new(cells);
 
     /// <summary>The row's number for formulas (1 = the header row), shown at its left.</summary>
-    [ObservableProperty] public partial int Number { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHeader))]
+    public partial int Number { get; set; }
+
+    /// <summary>The first row: tinted, and not highlighted under the pointer.</summary>
+    public bool IsHeader => Number == 1;
 
     private int Index => Number - 1;
 
@@ -31,6 +36,9 @@ public sealed partial class TableColumnViewModel(BlockViewModel owner, int index
 {
     public int Index { get; } = index;
     public string Name { get; } = FormulaEngine.ColumnName(index);
+
+    /// <summary>What the column holds, from its cells (see ColumnKinds).</summary>
+    [ObservableProperty] public partial ColumnKind Kind { get; set; }
 
     [RelayCommand] private void InsertLeft() => owner.InsertColumnAt(Index);
     [RelayCommand] private void InsertRight() => owner.InsertColumnAt(Index + 1);
@@ -62,13 +70,68 @@ public partial class TableCellViewModel : ViewModelBase
 
     /// <summary>What the cell shows when not edited: a formula's result or error, otherwise its text.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsError))]
+    [NotifyPropertyChangedFor(nameof(IsError), nameof(IsTagCell), nameof(Tone), nameof(IsDateCell), nameof(DateLabel),
+        nameof(IsCheckCell), nameof(IsChecked), nameof(CanToggle), nameof(ShowsLook))]
     public partial string Display { get; set; } = "";
+
+    // ---------- How the cell looks: the kind of its column (see ColumnKinds) decides ----------
+
+    /// <summary>What the cell's column holds; set by the table whenever it works out its cells.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTagCell), nameof(IsDateCell), nameof(IsCheckCell), nameof(CanToggle), nameof(ShowsLook),
+        nameof(IsRightAligned), nameof(TypeGlyph), nameof(HasTypeGlyph))]
+    public partial ColumnKind Kind { get; set; }
+
+    /// <summary>A word in a column of repeating words: shown as a coloured tag.</summary>
+    public bool IsTagCell => !IsHeader && Kind == ColumnKind.Tag && Display.Trim().Length > 0;
+
+    /// <summary>The tag's colour: the same word always gets the same one.</summary>
+    public string Tone => ColumnKinds.ToneOf(Display);
+
+    public bool IsDateCell => !IsHeader && Kind == ColumnKind.Date && DateLabel is not null;
+
+    /// <summary>"Feb 5, 2024" for 2024-02-05.</summary>
+    public string? DateLabel => Kind == ColumnKind.Date ? ColumnKinds.DateLabel(Display) : null;
+
+    /// <summary>TRUE or FALSE in a column of them: shown as a checkbox.</summary>
+    public bool IsCheckCell => !IsHeader && Kind == ColumnKind.Checkbox && ColumnKinds.IsCheck(Display.Trim());
+
+    public bool IsChecked => Display.Trim().Equals("TRUE", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A checkbox you can click (a formula's TRUE/FALSE is only shown).</summary>
+    public bool CanToggle => IsCheckCell && !IsFormula;
+
+    /// <summary>The cell shows something other than its text: a tag, a date, a checkbox.</summary>
+    public bool ShowsLook => IsTagCell || IsDateCell || IsCheckCell;
+
+    /// <summary>Numbers line up on the right, header included.</summary>
+    public bool IsRightAligned => Kind == ColumnKind.Number;
+
+    /// <summary>A header says what its column holds with a small icon (text columns have none).</summary>
+    public string TypeGlyph => !IsHeader ? "" : Kind switch
+    {
+        ColumnKind.Checkbox => "\uE73A",
+        ColumnKind.Date => "\uE787",
+        ColumnKind.Tag => "\uE8EC",
+        _ => ""
+    };
+
+    public bool HasTypeGlyph => TypeGlyph.Length > 0;
+
+    [RelayCommand]
+    private void ToggleCheck()
+    {
+        if (CanToggle)
+            Text = IsChecked ? "FALSE" : "TRUE";
+    }
 
     public bool IsError => IsFormula && Display.StartsWith('#');
 
     /// <summary>True for cells in the first row; the view shows them bold.</summary>
-    [ObservableProperty] public partial bool IsHeader { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTagCell), nameof(IsDateCell), nameof(IsCheckCell), nameof(CanToggle), nameof(ShowsLook),
+        nameof(TypeGlyph), nameof(HasTypeGlyph))]
+    public partial bool IsHeader { get; set; }
 
     /// <summary>The cell's name in formulas ("C2").</summary>
     public string Name => _owner.NameOf(this);

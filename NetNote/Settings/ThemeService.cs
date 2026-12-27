@@ -53,6 +53,8 @@ public sealed class ThemeService : IThemeService
         var dictionary = new ResourceDictionary();
         foreach (var (key, color) in ThemePalette.Build(settings.Preset, settings.Accent, dark))
             dictionary[key] = ThemePalette.IsColorKey(key) ? color : new SolidColorBrush(color);
+        foreach (var (key, color) in ContentTones.Build(settings.Content, dark))
+            dictionary[key] = new SolidColorBrush(color);
         return dictionary;
     }
 }

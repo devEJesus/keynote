@@ -1069,6 +1069,12 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     /// <summary>The columns over the table (A, B, C...), each with its menu.</summary>
     public ObservableCollection<TableColumnViewModel> TableColumns { get; } = [];
 
+    /// <summary>How the table's width is shared by its columns (see ColumnKinds.Weights); the same for every row.</summary>
+    [ObservableProperty] public partial IReadOnlyList<double>? TableWeights { get; private set; }
+
+    /// <summary>The least width of each column, so headers and tags don't break (see ColumnKinds.MinWidths).</summary>
+    [ObservableProperty] public partial IReadOnlyList<double>? TableMinWidths { get; private set; }
+
     // ---------- Formula bar: the cell being edited ----------
 
     /// <summary>The cell being edited, for the formula bar under the table; null when none is.</summary>
@@ -1138,6 +1144,16 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
             TableColumns.RemoveAt(TableColumns.Count - 1);
         while (TableColumns.Count < ColumnCount)
             TableColumns.Add(new TableColumnViewModel(this, TableColumns.Count));
+
+        // What each column holds decides how its cells look: checkboxes, dates, tags, numbers
+        var kinds = ColumnKinds.Detect(shown);
+        TableWeights = ColumnKinds.Weights(kinds);
+        TableMinWidths = ColumnKinds.MinWidths(shown, kinds);
+        for (var c = 0; c < TableColumns.Count && c < kinds.Length; c++)
+            TableColumns[c].Kind = kinds[c];
+        for (var r = 0; r < TableRows.Count; r++)
+            for (var c = 0; c < TableRows[r].Cells.Count && c < kinds.Length; c++)
+                TableRows[r].Cells[c].Kind = kinds[c];
     }
 
     /// <summary>

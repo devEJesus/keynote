@@ -35,9 +35,13 @@ public sealed class AppUnderTest : IAsyncDisposable
     /// <summary>The app's services and ViewModels in this test (fakes included).</summary>
     public IServiceProvider Services => _viewModels;
 
+    // The app's own theme (colours, tones), applied once for all tests like the app does at startup
+    private static readonly NetNote.Settings.ThemeService Theme = new();
+
     private AppUnderTest(TestDatabase db)
     {
         Db = db;
+        Theme.Apply(new NetNote.Settings.AppSettings());
 
         // The app's ViewModels, wired like App.axaml.cs does, but over the test database's services
         var services = new ServiceCollection();

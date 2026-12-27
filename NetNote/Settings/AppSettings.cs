@@ -32,6 +32,9 @@ public sealed record AppSettings
     public ThemePreset Preset { get; init; } = ThemePreset.Default;
     public AccentColor Accent { get; init; } = AccentColor.Indigo;
 
+    /// <summary>How much colour tags, callouts, highlights and covers have.</summary>
+    public ContentStyle Content { get; init; } = ContentStyle.Calm;
+
     public EditorFont Font { get; init; } = EditorFont.Sans;
 
     /// <summary>The size of body text in pages, in points; headings scale with it.</summary>

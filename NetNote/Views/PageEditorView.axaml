@@ -329,7 +329,51 @@
         <!-- Table: thin grid lines (each cell draws its right and bottom edge, the table its top and left) -->
         <Style Selector="Border.table">
             <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1,1,0,0" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <!-- The header row is tinted; the row under the pointer is lit -->
+        <Style Selector="Border.cell.header">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+        </Style>
+        <Style Selector="DockPanel.tableRow:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SoftFillBrush}" />
+        </Style>
+        <Style Selector="DockPanel.tableRow.header:pointerover">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <!-- Numbers on the right; what's shown instead of the text hides it until the cell is edited -->
+        <Style Selector="TextBox.cell.right">
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+        <Style Selector="TextBlock.cellResult.right, TextBlock.cellFormatted.right">
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+        <Style Selector="TextBox.cell.look:not(:focus)">
+            <Setter Property="Foreground" Value="Transparent" />
+        </Style>
+        <Style Selector="TextBlock.headerGlyph">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="9,0,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.checkLook">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="11,0,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="CheckBox.cellCheck">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style Selector="Border.cell">
             <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
@@ -407,6 +451,9 @@
         </Style>
         <Style Selector="TextBlock.rowNumber">
             <Setter Property="Padding" Value="0,7,0,0" />
+        </Style>
+        <Style Selector="TextBox.cell.glyph">
+            <Setter Property="Padding" Value="28,5,8,5" />
         </Style>
         <Style Selector="TextBox.cell.header">
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -808,14 +855,14 @@
                                                                        IsVisible="{Binding ActiveCell.IsFormula, FallbackValue=False}" />
                                                         </StackPanel>
                                                     </Border>
-                                                    <StackPanel>
+                                                    <StackPanel controls:WeightedRowPanel.Weights="{Binding TableWeights}" controls:WeightedRowPanel.MinWidths="{Binding TableMinWidths}">
                                                     <!-- Column letters for formulas, over the columns (the row numbers' width is left free first) -->
                                                     <DockPanel>
                                                         <Border DockPanel.Dock="Left" Classes="rowNumberSpace" />
                                                         <ItemsControl ItemsSource="{Binding TableColumns}">
                                                             <ItemsControl.ItemsPanel>
                                                                 <ItemsPanelTemplate>
-                                                                    <UniformGrid Rows="1" />
+                                                                    <controls:WeightedRowPanel />
                                                                 </ItemsPanelTemplate>
                                                             </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
@@ -842,10 +889,10 @@
                                                         </ItemsControl>
                                                     </DockPanel>
                                                     <Border Classes="table">
-                                                        <ItemsControl ItemsSource="{Binding TableRows}">
+                                                        <ItemsControl ItemsSource="{Binding TableRows}" Margin="0,0,-1,-1">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate DataType="vm:TableRowViewModel">
-                                                                <DockPanel>
+                                                                <DockPanel Classes="tableRow" Classes.header="{Binding IsHeader}" Background="Transparent">
                                                                     <!-- The row's number: click for its menu -->
                                                                     <Button DockPanel.Dock="Left" Classes="tableHandle rowHandle" ToolTip.Tip="Row menu">
                                                                         <TextBlock Classes="rowNumber" Text="{Binding Number}" />
@@ -864,16 +911,19 @@
                                                                         <!-- One row: cells share the width equally -->
                                                                         <ItemsControl.ItemsPanel>
                                                                             <ItemsPanelTemplate>
-                                                                                <UniformGrid Rows="1" />
+                                                                                <controls:WeightedRowPanel />
                                                                             </ItemsPanelTemplate>
                                                                         </ItemsControl.ItemsPanel>
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate DataType="vm:TableCellViewModel">
-                                                                                <Border Classes="cell" Classes.referenced="{Binding IsReferenced}">
+                                                                                <Border Classes="cell" Classes.referenced="{Binding IsReferenced}" Classes.header="{Binding IsHeader}">
                                                                                 <Panel>
                                                                                     <TextBox x:Name="CellText" Classes="cell"
                                                                                              Classes.formula="{Binding IsFormula}"
                                                                                              Classes.formatted="{Binding IsFormatted}"
+                                                                                             Classes.right="{Binding IsRightAligned}"
+                                                                                             Classes.look="{Binding ShowsLook}"
+                                                                                             Classes.glyph="{Binding HasTypeGlyph}"
                                                                                              Classes.header="{Binding IsHeader}"
                                                                                              Text="{Binding Text, Mode=TwoWay}"
                                                                                              behaviors:CellFocus.Report="True"
@@ -899,7 +949,7 @@
                                                                                         </TextBox.ContextFlyout>
                                                                                     </TextBox>
                                                                                     <!-- Links and formatting, shown formatted while the cell isn't edited; a click on a link opens it -->
-                                                                                    <TextBlock Classes="cellFormatted"
+                                                                                    <TextBlock Classes="cellFormatted" Classes.right="{Binding IsRightAligned}"
                                                                                                Classes.header="{Binding IsHeader}"
                                                                                                IsHitTestVisible="False"
                                                                                                behaviors:InlineMarkdownText.Source="{Binding Text}">
@@ -931,8 +981,30 @@
                                                                                             </ItemsControl>
                                                                                         </Border>
                                                                                     </Popup>
+                                                                                    <!-- What the column holds: a tag, a date, a checkbox, a header's icon (shown while the cell isn't being edited) -->
+                                                                                    <Panel IsHitTestVisible="False">
+                                                                                        <Panel.IsVisible>
+                                                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                                                                <Binding Path="ShowsLook" />
+                                                                                                <Binding Path="!IsFocused" ElementName="CellText" />
+                                                                                            </MultiBinding>
+                                                                                        </Panel.IsVisible>
+                                                                                        <Border Classes="tag toned" behaviors:Tone.Name="{Binding Tone}" Margin="8,0"
+                                                                                                IsVisible="{Binding IsTagCell}">
+                                                                                            <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                                                                                        </Border>
+                                                                                        <Border Classes="tag toned tone-gray" Margin="6,0" Padding="6,1" IsVisible="{Binding IsDateCell}">
+                                                                                            <TextBlock Text="{Binding DateLabel}" TextTrimming="CharacterEllipsis" FontSize="12" />
+                                                                                        </Border>
+                                                                                        <TextBlock Classes="icon checkLook" Text="&#xE73E;" IsVisible="{Binding IsChecked}" />
+                                                                                    </Panel>
+                                                                                    <!-- A checkbox you can click (a formula's TRUE/FALSE is only shown, above) -->
+                                                                                    <CheckBox Classes="cellCheck" IsChecked="{Binding IsChecked, Mode=OneWay}" Command="{Binding ToggleCheckCommand}"
+                                                                                              IsVisible="{Binding CanToggle}" ToolTip.Tip="Click to check or uncheck" />
+                                                                                    <!-- A header's icon: what its column holds -->
+                                                                                    <TextBlock Classes="icon headerGlyph" Text="{Binding TypeGlyph}" IsHitTestVisible="False" IsVisible="{Binding HasTypeGlyph}" />
                                                                                     <!-- A formula's result (or error) while the cell isn't being edited; clicks go through to the TextBox -->
-                                                                                    <TextBlock Classes="cellResult"
+                                                                                    <TextBlock Classes="cellResult" Classes.right="{Binding IsRightAligned}"
                                                                                                Classes.error="{Binding IsError}"
                                                                                                Classes.header="{Binding IsHeader}"
                                                                                                Text="{Binding Display}"

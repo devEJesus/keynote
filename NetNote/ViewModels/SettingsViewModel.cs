@@ -41,6 +41,11 @@ public partial class SettingsViewModel : ViewModelBase
         .Select(a => new Choice(a, a.ToString()) { Swatch = new SolidColorBrush(Color.Parse(ThemePalette.AccentOf(a).Light)) })
         .ToList();
 
+    public IReadOnlyList<Choice> ContentStyles { get; } =
+    [
+        new(ContentStyle.Calm, "Calm"), new(ContentStyle.Vivid, "Vivid")
+    ];
+
     public IReadOnlyList<Choice> Fonts { get; } =
     [
         new(EditorFont.Sans, "Sans"), new(EditorFont.Serif, "Serif"), new(EditorFont.Mono, "Mono")
@@ -70,6 +75,7 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial Choice SelectedTheme { get; set; }
     [ObservableProperty] public partial Choice SelectedPreset { get; set; }
     [ObservableProperty] public partial Choice SelectedAccent { get; set; }
+    [ObservableProperty] public partial Choice SelectedContentStyle { get; set; }
     [ObservableProperty] public partial Choice SelectedFont { get; set; }
     [ObservableProperty] public partial Choice SelectedWidth { get; set; }
     [ObservableProperty] public partial Choice SelectedStartView { get; set; }
@@ -110,6 +116,7 @@ public partial class SettingsViewModel : ViewModelBase
         SelectedTheme = Find(Themes, s.Theme);
         SelectedPreset = Find(Presets, s.Preset);
         SelectedAccent = Find(Accents, s.Accent);
+        SelectedContentStyle = Find(ContentStyles, s.Content);
         SelectedFont = Find(Fonts, s.Font);
         SelectedWidth = Find(Widths, s.Width);
         SelectedStartView = Find(StartViews, s.StartWith);
@@ -144,6 +151,7 @@ public partial class SettingsViewModel : ViewModelBase
         Theme = (AppTheme)SelectedTheme.Value,
         Preset = (ThemePreset)SelectedPreset.Value,
         Accent = (AccentColor)SelectedAccent.Value,
+        Content = (ContentStyle)SelectedContentStyle.Value,
         Font = (EditorFont)SelectedFont.Value,
         Width = (PageWidth)SelectedWidth.Value,
         StartWith = (StartView)SelectedStartView.Value,
@@ -157,6 +165,7 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnSelectedThemeChanged(Choice value) => Changed();
     partial void OnSelectedPresetChanged(Choice value) => Changed();
     partial void OnSelectedAccentChanged(Choice value) => Changed();
+    partial void OnSelectedContentStyleChanged(Choice value) => Changed();
     partial void OnSelectedFontChanged(Choice value) => Changed();
     partial void OnSelectedWidthChanged(Choice value) => Changed();
     partial void OnSelectedStartViewChanged(Choice value) => Changed();
@@ -171,6 +180,7 @@ public partial class SettingsViewModel : ViewModelBase
     {
         // A ListBox briefly has no selection while its items change: ignore that, and changes while loading
         if (_loading || SelectedTheme is null || SelectedPreset is null || SelectedAccent is null || SelectedFont is null
+            || SelectedContentStyle is null
             || SelectedWidth is null || SelectedStartView is null || SelectedBackupFrequency is null || SelectedIdle is null)
             return;
 
@@ -211,6 +221,7 @@ public partial class SettingsViewModel : ViewModelBase
         SelectedTheme = Find(Themes, defaults.Theme);
         SelectedPreset = Find(Presets, defaults.Preset);
         SelectedAccent = Find(Accents, defaults.Accent);
+        SelectedContentStyle = Find(ContentStyles, defaults.Content);
         SelectedFont = Find(Fonts, defaults.Font);
         SelectedWidth = Find(Widths, defaults.Width);
         TextSize = defaults.TextSize;

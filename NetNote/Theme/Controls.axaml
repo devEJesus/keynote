@@ -178,4 +178,150 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
     </Style>
+
+    <!-- Colour tones (see ContentTones): a tag pill takes its tone's tint with the tone's ink on it; "tint" only tints; "ink" only colours text -->
+    <Style Selector="Border.tag">
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="7,1" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.tag TextBlock">
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Border.toned.tone-gray">
+        <Setter Property="Background" Value="{DynamicResource ToneGrayFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-gray TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToneGrayText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-gray">
+        <Setter Property="Background" Value="{DynamicResource ToneGrayFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-gray">
+        <Setter Property="Foreground" Value="{DynamicResource ToneGrayText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-gray">
+        <Setter Property="Fill" Value="{DynamicResource ToneGrayStrong}" />
+    </Style>
+    <Style Selector="Border.toned.tone-brown">
+        <Setter Property="Background" Value="{DynamicResource ToneBrownFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-brown TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToneBrownText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-brown">
+        <Setter Property="Background" Value="{DynamicResource ToneBrownFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-brown">
+        <Setter Property="Foreground" Value="{DynamicResource ToneBrownText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-brown">
+        <Setter Property="Fill" Value="{DynamicResource ToneBrownStrong}" />
+    </Style>
+    <Style Selector="Border.toned.tone-orange">
+        <Setter Property="Background" Value="{DynamicResource ToneOrangeFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-orange TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToneOrangeText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-orange">
+        <Setter Property="Background" Value="{DynamicResource ToneOrangeFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-orange">
+        <Setter Property="Foreground" Value="{DynamicResource ToneOrangeText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-orange">
+        <Setter Property="Fill" Value="{DynamicResource ToneOrangeStrong}" />
+    </Style>
+    <Style Selector="Border.toned.tone-yellow">
+        <Setter Property="Background" Value="{DynamicResource ToneYellowFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-yellow TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToneYellowText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-yellow">
+        <Setter Property="Background" Value="{DynamicResource ToneYellowFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-yellow">
+        <Setter Property="Foreground" Value="{DynamicResource ToneYellowText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-yellow">
+        <Setter Property="Fill" Value="{DynamicResource ToneYellowStrong}" />
+    </Style>
+    <Style Selector="Border.toned.tone-green">
+        <Setter Property="Background" Value="{DynamicResource ToneGreenFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-green TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToneGreenText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-green">
+        <Setter Property="Background" Value="{DynamicResource ToneGreenFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-green">
+        <Setter Property="Foreground" Value="{DynamicResource ToneGreenText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-green">
+        <Setter Property="Fill" Value="{DynamicResource ToneGreenStrong}" />
+    </Style>
+    <Style Selector="Border.toned.tone-blue">
+        <Setter Property="Background" Value="{DynamicResource ToneBlueFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-blue TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToneBlueText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-blue">
+        <Setter Property="Background" Value="{DynamicResource ToneBlueFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-blue">
+        <Setter Property="Foreground" Value="{DynamicResource ToneBlueText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-blue">
+        <Setter Property="Fill" Value="{DynamicResource ToneBlueStrong}" />
+    </Style>
+    <Style Selector="Border.toned.tone-purple">
+        <Setter Property="Background" Value="{DynamicResource TonePurpleFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-purple TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TonePurpleText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-purple">
+        <Setter Property="Background" Value="{DynamicResource TonePurpleFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-purple">
+        <Setter Property="Foreground" Value="{DynamicResource TonePurpleText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-purple">
+        <Setter Property="Fill" Value="{DynamicResource TonePurpleStrong}" />
+    </Style>
+    <Style Selector="Border.toned.tone-pink">
+        <Setter Property="Background" Value="{DynamicResource TonePinkFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-pink TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TonePinkText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-pink">
+        <Setter Property="Background" Value="{DynamicResource TonePinkFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-pink">
+        <Setter Property="Foreground" Value="{DynamicResource TonePinkText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-pink">
+        <Setter Property="Fill" Value="{DynamicResource TonePinkStrong}" />
+    </Style>
+    <Style Selector="Border.toned.tone-red">
+        <Setter Property="Background" Value="{DynamicResource ToneRedFill}" />
+    </Style>
+    <Style Selector="Border.toned.tone-red TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToneRedText}" />
+    </Style>
+    <Style Selector="Border.tint.tone-red">
+        <Setter Property="Background" Value="{DynamicResource ToneRedFill}" />
+    </Style>
+    <Style Selector="TextBlock.ink.tone-red">
+        <Setter Property="Foreground" Value="{DynamicResource ToneRedText}" />
+    </Style>
+    <Style Selector="Ellipse.dot.tone-red">
+        <Setter Property="Fill" Value="{DynamicResource ToneRedStrong}" />
+    </Style>
 </Styles>

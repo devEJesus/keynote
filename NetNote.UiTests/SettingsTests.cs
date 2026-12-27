@@ -34,6 +34,38 @@ public class SettingsTests
     }
 
     [AvaloniaFact]
+    public async Task ContentColour_CalmOrVivid_ChangesTheToneColours()
+    {
+        await using var app = await AppUnderTest.StartAsync();
+        var service = new ThemeService();
+        try
+        {
+            Color Fill(ContentStyle style)
+            {
+                service.Apply(new AppSettings { Theme = AppTheme.Light, Content = style });
+                Assert.True(Application.Current!.TryGetResource("ToneBlueFill", ThemeVariant.Light, out var fill));
+                return ((ISolidColorBrush)fill!).Color;
+            }
+
+            static int Spread(Color c) => Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B));
+
+            var calm = Fill(ContentStyle.Calm);
+            var vivid = Fill(ContentStyle.Vivid);
+            Assert.NotEqual(calm, vivid);
+            Assert.True(Spread(vivid) > Spread(calm));
+
+            // The Settings page's switch is applied and saved with the others
+            app.Main.Settings.SelectedContentStyle = app.Main.Settings.ContentStyles.First(c => (ContentStyle)c.Value == ContentStyle.Vivid);
+            var theme = (FakeTheme)app.Services.GetService(typeof(IThemeService))!;
+            Assert.Equal(ContentStyle.Vivid, theme.Applied!.Content);
+        }
+        finally
+        {
+            service.Apply(new AppSettings());
+        }
+    }
+
+    [AvaloniaFact]
     public async Task ThemeService_RecoloursTheApp_AndSizesTheEditor()
     {
         await using var app = await AppUnderTest.StartAsync();

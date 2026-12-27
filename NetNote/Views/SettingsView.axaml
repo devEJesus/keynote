@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetNote.ViewModels"
+             xmlns:behaviors="using:NetNote.Views.Behaviors"
              x:Class="NetNote.Views.SettingsView"
              x:DataType="vm:MainViewModel">
 
@@ -199,6 +200,35 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+                    </StackPanel>
+                    <Border Classes="rule" />
+
+                    <StackPanel Margin="0,10,0,12" Spacing="8">
+                        <DockPanel Classes="setting" Margin="0">
+                            <ListBox DockPanel.Dock="Right" Classes="segmented" ItemsSource="{Binding Settings.ContentStyles}"
+                                     SelectedItem="{Binding Settings.SelectedContentStyle, Mode=TwoWay}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="vm:Choice">
+                                        <TextBlock Text="{Binding Label}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <StackPanel Classes="label">
+                                <TextBlock Classes="name" Text="Content colour" />
+                                <TextBlock Classes="explain" Text="Tags in tables, callouts, highlighted text and covers: soft, or strong." />
+                            </StackPanel>
+                        </DockPanel>
+                        <WrapPanel>
+                            <Border Classes="tag toned" behaviors:Tone.Name="gray" Margin="0,0,6,6"><TextBlock Text="Gray" /></Border>
+                            <Border Classes="tag toned" behaviors:Tone.Name="brown" Margin="0,0,6,6"><TextBlock Text="Brown" /></Border>
+                            <Border Classes="tag toned" behaviors:Tone.Name="orange" Margin="0,0,6,6"><TextBlock Text="Orange" /></Border>
+                            <Border Classes="tag toned" behaviors:Tone.Name="yellow" Margin="0,0,6,6"><TextBlock Text="Yellow" /></Border>
+                            <Border Classes="tag toned" behaviors:Tone.Name="green" Margin="0,0,6,6"><TextBlock Text="Green" /></Border>
+                            <Border Classes="tag toned" behaviors:Tone.Name="blue" Margin="0,0,6,6"><TextBlock Text="Blue" /></Border>
+                            <Border Classes="tag toned" behaviors:Tone.Name="purple" Margin="0,0,6,6"><TextBlock Text="Purple" /></Border>
+                            <Border Classes="tag toned" behaviors:Tone.Name="pink" Margin="0,0,6,6"><TextBlock Text="Pink" /></Border>
+                            <Border Classes="tag toned" behaviors:Tone.Name="red" Margin="0,0,6,6"><TextBlock Text="Red" /></Border>
+                        </WrapPanel>
                     </StackPanel>
                     <Border Classes="rule" />
 
