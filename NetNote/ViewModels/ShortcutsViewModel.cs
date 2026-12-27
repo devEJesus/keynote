@@ -46,7 +46,7 @@ public partial class ShortcutsViewModel : ViewModelBase
             new("Ctrl+Shift+X", "~~Strikethrough~~"),
             new("[text](https://...)", "Link; a click opens it"),
             new("[[  @", "Link to a page (type to filter, Enter to insert; a new title creates the page). In a to-do, @ also sets the due date"),
-            new("Select text", "A toolbar: bold, italic, code, strikethrough, link to a page or a web address"),
+            new("Select text", "A toolbar: bold, italic, code, strikethrough, text colour and highlight, link to a page or a web address"),
         ]),
         new("Markdown, at the start of a block",
         [

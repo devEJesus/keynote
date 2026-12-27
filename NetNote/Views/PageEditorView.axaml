@@ -205,14 +205,17 @@
         </Style>
         <Style Selector="TextBlock.rendered.h1">
             <Setter Property="FontSize" Value="{DynamicResource EditorH1Size}" />
+            <Setter Property="Margin" Value="0,18,0,2" />
             <Setter Property="FontWeight" Value="Bold" />
         </Style>
         <Style Selector="TextBlock.rendered.h2">
             <Setter Property="FontSize" Value="{DynamicResource EditorH2Size}" />
+            <Setter Property="Margin" Value="0,14,0,2" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBlock.rendered.h3">
             <Setter Property="FontSize" Value="{DynamicResource EditorH3Size}" />
+            <Setter Property="Margin" Value="0,10,0,2" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBlock.rendered.done">
@@ -247,14 +250,17 @@
 
         <Style Selector="TextBox.block.h1">
             <Setter Property="FontSize" Value="{DynamicResource EditorH1Size}" />
+            <Setter Property="Margin" Value="0,18,0,2" />
             <Setter Property="FontWeight" Value="Bold" />
         </Style>
         <Style Selector="TextBox.block.h2">
             <Setter Property="FontSize" Value="{DynamicResource EditorH2Size}" />
+            <Setter Property="Margin" Value="0,14,0,2" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBox.block.h3">
             <Setter Property="FontSize" Value="{DynamicResource EditorH3Size}" />
+            <Setter Property="Margin" Value="0,10,0,2" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBox.block.done">
@@ -269,14 +275,37 @@
 
         <!-- Around the text: a bar on the left for quotes, a shaded box for code -->
         <Style Selector="Border.blockBody.quote">
-            <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorTertiaryBrush}" />
             <Setter Property="BorderThickness" Value="3,0,0,0" />
-            <Setter Property="Padding" Value="12,0,0,0" />
+            <Setter Property="Padding" Value="14,2,0,2" />
         </Style>
         <Style Selector="Border.blockBody.callout">
-            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0,4" />
+        </Style>
+        <!-- A colour to pick: a small square with the colour on it -->
+        <Style Selector="Button.swatch">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Focusable" Value="False" /> <!-- the text keeps its selection -->
+        </Style>
+        <Style Selector="Button.swatch:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+        </Style>
+        <Style Selector="Border.swatchFace">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.swatchFace TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <!-- Toggle arrow and callout icon: flat buttons in the marker spot -->
         <Style Selector="Button.marker">
@@ -744,8 +773,48 @@
                                     <ContentControl.ContentTemplate>
                                         <DataTemplate DataType="vm:BlockViewModel">
                                             <Button DockPanel.Dock="Left" Classes="marker" IsVisible="{Binding IsCallout}"
-                                                    Content="{Binding CalloutIcon}" Command="{Binding NextCalloutIconCommand}"
-                                                    ToolTip.Tip="Change icon" />
+                                                    Content="{Binding CalloutIcon}" FontSize="18" Width="36" HorizontalContentAlignment="Center"
+                                                    ToolTip.Tip="Change the kind or colour">
+                                                <Button.Flyout>
+                                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                                        <StackPanel Width="210" Spacing="6">
+                                                            <TextBlock Classes="section" Text="CALLOUT" Margin="2,0,0,0" />
+                                                            <ItemsControl ItemsSource="{x:Static vm:BlockViewModel.CalloutKinds}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="models:CalloutPreset">
+                                                                        <Button Classes="slashItem"
+                                                                                Command="{Binding $parent[ItemsControl].((vm:BlockViewModel)DataContext).ApplyCalloutKindCommand}"
+                                                                                CommandParameter="{Binding}">
+                                                                            <DockPanel>
+                                                                                <Border DockPanel.Dock="Right" Classes="tag toned" behaviors:Tone.Name="{Binding Tone}" Padding="0" Width="14" Height="14" CornerRadius="7" />
+                                                                                <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" Width="26" />
+                                                                                <TextBlock Text="{Binding Label}" />
+                                                                            </DockPanel>
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                            <TextBlock Classes="section" Text="COLOUR" Margin="2,6,0,0" />
+                                                            <ItemsControl ItemsSource="{x:Static vm:BlockViewModel.ToneChoices}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <WrapPanel />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="x:String">
+                                                                        <Button Classes="swatch" ToolTip.Tip="{Binding}"
+                                                                                Command="{Binding $parent[ItemsControl].((vm:BlockViewModel)DataContext).SetCalloutToneCommand}"
+                                                                                CommandParameter="{Binding}">
+                                                                            <Border Classes="swatchFace tint" behaviors:Tone.Name="{Binding}" />
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </Flyout>
+                                                </Button.Flyout>
+                                            </Button>
                                         </DataTemplate>
                                     </ContentControl.ContentTemplate>
                                 </ContentControl>
@@ -1037,6 +1106,8 @@
                                             Classes.quote="{Binding IsQuote}"
                                             Classes.code="{Binding IsCode}"
                                             Classes.callout="{Binding IsCallout}"
+                                            Classes.tint="{Binding IsCallout}"
+                                            behaviors:Tone.Name="{Binding CalloutToneShown}"
                                             IsVisible="{Binding HasText}">
                                         <Panel>
                                             <!-- The text as shown: formatted, without Markdown. Click to edit (the caret goes where the click was),
@@ -1090,6 +1161,12 @@
                                                                                 CommandParameter="{x:Static vm:BlockKey.Strike}">
                                                                             <TextBlock Text="S" TextDecorations="Strikethrough" />
                                                                         </Button>
+                                                                        <Button Classes="toolbarButton" ToolTip.Tip="Colour and highlight" Command="{Binding StartColorsCommand}">
+                                                                            <StackPanel Spacing="1">
+                                                                                <TextBlock Text="A" FontWeight="Bold" HorizontalAlignment="Center" />
+                                                                                <Border Height="3" Width="14" CornerRadius="1.5" Background="{DynamicResource AccentBrush}" />
+                                                                            </StackPanel>
+                                                                        </Button>
                                                                         <Border Width="1" Margin="4,6" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
                                                                         <Button Classes="toolbarButton" ToolTip.Tip="Link to a page" Command="{Binding StartLinkToPageCommand}">
                                                                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1130,6 +1207,62 @@
                                                                                 </DataTemplate>
                                                                             </ItemsControl.ItemTemplate>
                                                                         </ItemsControl>
+                                                                    </StackPanel>
+
+                                                                    <!-- Colour and highlight: a row of colours for the text, one for the background -->
+                                                                    <StackPanel Spacing="6" Margin="4" IsVisible="{Binding ShowsColors}">
+                                                                        <DockPanel>
+                                                                            <Button DockPanel.Dock="Left" Classes="toolbarButton" Command="{Binding ShowToolbarButtonsCommand}" ToolTip.Tip="Back">
+                                                                                <TextBlock Classes="icon" Text="&#xE72B;" FontSize="12" />
+                                                                            </Button>
+                                                                            <TextBlock Text="Text colour" FontSize="12" VerticalAlignment="Center" Margin="6,0"
+                                                                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                                        </DockPanel>
+                                                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                                                            <Button Classes="swatch" Command="{Binding ApplyInkCommand}" ToolTip.Tip="Normal colour">
+                                                                                <Border Classes="swatchFace"><TextBlock Text="A" FontWeight="Bold" /></Border>
+                                                                            </Button>
+                                                                            <ItemsControl ItemsSource="{x:Static vm:BlockViewModel.Tones}">
+                                                                                <ItemsControl.ItemsPanel>
+                                                                                    <ItemsPanelTemplate>
+                                                                                        <StackPanel Orientation="Horizontal" Spacing="3" />
+                                                                                    </ItemsPanelTemplate>
+                                                                                </ItemsControl.ItemsPanel>
+                                                                                <ItemsControl.ItemTemplate>
+                                                                                    <DataTemplate x:DataType="x:String">
+                                                                                        <Button Classes="swatch" ToolTip.Tip="{Binding}"
+                                                                                                Command="{Binding $parent[ItemsControl].((vm:BlockViewModel)DataContext).ApplyInkCommand}"
+                                                                                                CommandParameter="{Binding}">
+                                                                                            <Border Classes="swatchFace">
+                                                                                                <TextBlock Classes="ink" Text="A" FontWeight="Bold" behaviors:Tone.Name="{Binding}" />
+                                                                                            </Border>
+                                                                                        </Button>
+                                                                                    </DataTemplate>
+                                                                                </ItemsControl.ItemTemplate>
+                                                                            </ItemsControl>
+                                                                        </StackPanel>
+                                                                        <TextBlock Text="Highlight" FontSize="12" Margin="6,2,0,0" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                                                            <Button Classes="swatch" Command="{Binding ApplyMarkCommand}" ToolTip.Tip="No highlight">
+                                                                                <Border Classes="swatchFace"><TextBlock Classes="icon" Text="&#xE711;" FontSize="11" /></Border>
+                                                                            </Button>
+                                                                            <ItemsControl ItemsSource="{x:Static vm:BlockViewModel.Tones}">
+                                                                                <ItemsControl.ItemsPanel>
+                                                                                    <ItemsPanelTemplate>
+                                                                                        <StackPanel Orientation="Horizontal" Spacing="3" />
+                                                                                    </ItemsPanelTemplate>
+                                                                                </ItemsControl.ItemsPanel>
+                                                                                <ItemsControl.ItemTemplate>
+                                                                                    <DataTemplate x:DataType="x:String">
+                                                                                        <Button Classes="swatch" ToolTip.Tip="{Binding}"
+                                                                                                Command="{Binding $parent[ItemsControl].((vm:BlockViewModel)DataContext).ApplyMarkCommand}"
+                                                                                                CommandParameter="{Binding}">
+                                                                                            <Border Classes="swatchFace marked" behaviors:Tone.Name="{Binding}" />
+                                                                                        </Button>
+                                                                                    </DataTemplate>
+                                                                                </ItemsControl.ItemTemplate>
+                                                                            </ItemsControl>
+                                                                        </StackPanel>
                                                                     </StackPanel>
 
                                                                     <!-- Link to a web address -->

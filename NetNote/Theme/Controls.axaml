@@ -199,7 +199,7 @@
         <Setter Property="Background" Value="{DynamicResource ToneGrayFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-gray">
-        <Setter Property="Foreground" Value="{DynamicResource ToneGrayText}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToneGrayInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-gray">
         <Setter Property="Fill" Value="{DynamicResource ToneGrayStrong}" />
@@ -214,7 +214,7 @@
         <Setter Property="Background" Value="{DynamicResource ToneBrownFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-brown">
-        <Setter Property="Foreground" Value="{DynamicResource ToneBrownText}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToneBrownInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-brown">
         <Setter Property="Fill" Value="{DynamicResource ToneBrownStrong}" />
@@ -229,7 +229,7 @@
         <Setter Property="Background" Value="{DynamicResource ToneOrangeFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-orange">
-        <Setter Property="Foreground" Value="{DynamicResource ToneOrangeText}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToneOrangeInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-orange">
         <Setter Property="Fill" Value="{DynamicResource ToneOrangeStrong}" />
@@ -244,7 +244,7 @@
         <Setter Property="Background" Value="{DynamicResource ToneYellowFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-yellow">
-        <Setter Property="Foreground" Value="{DynamicResource ToneYellowText}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToneYellowInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-yellow">
         <Setter Property="Fill" Value="{DynamicResource ToneYellowStrong}" />
@@ -259,7 +259,7 @@
         <Setter Property="Background" Value="{DynamicResource ToneGreenFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-green">
-        <Setter Property="Foreground" Value="{DynamicResource ToneGreenText}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToneGreenInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-green">
         <Setter Property="Fill" Value="{DynamicResource ToneGreenStrong}" />
@@ -274,7 +274,7 @@
         <Setter Property="Background" Value="{DynamicResource ToneBlueFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-blue">
-        <Setter Property="Foreground" Value="{DynamicResource ToneBlueText}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToneBlueInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-blue">
         <Setter Property="Fill" Value="{DynamicResource ToneBlueStrong}" />
@@ -289,7 +289,7 @@
         <Setter Property="Background" Value="{DynamicResource TonePurpleFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-purple">
-        <Setter Property="Foreground" Value="{DynamicResource TonePurpleText}" />
+        <Setter Property="Foreground" Value="{DynamicResource TonePurpleInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-purple">
         <Setter Property="Fill" Value="{DynamicResource TonePurpleStrong}" />
@@ -304,7 +304,7 @@
         <Setter Property="Background" Value="{DynamicResource TonePinkFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-pink">
-        <Setter Property="Foreground" Value="{DynamicResource TonePinkText}" />
+        <Setter Property="Foreground" Value="{DynamicResource TonePinkInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-pink">
         <Setter Property="Fill" Value="{DynamicResource TonePinkStrong}" />
@@ -319,9 +319,36 @@
         <Setter Property="Background" Value="{DynamicResource ToneRedFill}" />
     </Style>
     <Style Selector="TextBlock.ink.tone-red">
-        <Setter Property="Foreground" Value="{DynamicResource ToneRedText}" />
+        <Setter Property="Foreground" Value="{DynamicResource ToneRedInk}" />
     </Style>
     <Style Selector="Ellipse.dot.tone-red">
         <Setter Property="Fill" Value="{DynamicResource ToneRedStrong}" />
+    </Style>
+    <Style Selector="Border.marked.tone-gray">
+        <Setter Property="Background" Value="{DynamicResource ToneGrayMark}" />
+    </Style>
+    <Style Selector="Border.marked.tone-brown">
+        <Setter Property="Background" Value="{DynamicResource ToneBrownMark}" />
+    </Style>
+    <Style Selector="Border.marked.tone-orange">
+        <Setter Property="Background" Value="{DynamicResource ToneOrangeMark}" />
+    </Style>
+    <Style Selector="Border.marked.tone-yellow">
+        <Setter Property="Background" Value="{DynamicResource ToneYellowMark}" />
+    </Style>
+    <Style Selector="Border.marked.tone-green">
+        <Setter Property="Background" Value="{DynamicResource ToneGreenMark}" />
+    </Style>
+    <Style Selector="Border.marked.tone-blue">
+        <Setter Property="Background" Value="{DynamicResource ToneBlueMark}" />
+    </Style>
+    <Style Selector="Border.marked.tone-purple">
+        <Setter Property="Background" Value="{DynamicResource TonePurpleMark}" />
+    </Style>
+    <Style Selector="Border.marked.tone-pink">
+        <Setter Property="Background" Value="{DynamicResource TonePinkMark}" />
+    </Style>
+    <Style Selector="Border.marked.tone-red">
+        <Setter Property="Background" Value="{DynamicResource ToneRedMark}" />
     </Style>
 </Styles>

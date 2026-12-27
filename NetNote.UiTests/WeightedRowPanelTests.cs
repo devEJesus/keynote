@@ -18,7 +18,7 @@ public class WeightedRowPanelTests
         var widths = WeightedRowPanel.Share(600, [3, 1, 2], [50, 160, 50]);
         Assert.Equal(160, widths[1], 6);
         Assert.Equal(600, widths.Sum(), 6);
-        Assert.Equal(widths[0] / widths[2], 3.0 / 2.0, 6);
+        Assert.Equal(3.0 / 2.0, widths[0] / widths[2], 6);
     }
 
     [Fact]

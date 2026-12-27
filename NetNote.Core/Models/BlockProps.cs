@@ -30,6 +30,9 @@ public sealed record BlockProps
     /// <summary>Callout: its emoji.</summary>
     public string? Icon { get; init; }
 
+    /// <summary>Callout: its colour (a name from ToneNames); null = the one that goes with its icon (see CalloutPresets).</summary>
+    public string? Tone { get; init; }
+
     /// <summary>Toggle: true while its nested blocks are hidden.</summary>
     public bool? Collapsed { get; init; }
 
@@ -41,12 +44,13 @@ public sealed record BlockProps
         && Level == other.Level
         && Source == other.Source
         && Icon == other.Icon
+        && Tone == other.Tone
         && Collapsed == other.Collapsed
         && Language == other.Language
         && Due == other.Due
         && RowsEqual(Rows, other.Rows);
 
-    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Checked, Level, Source, Icon), Collapsed, Language, Due, Rows?.Length);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Checked, Level, Source, Icon), Collapsed, Language, Due, Rows?.Length, Tone);
 
     private static bool RowsEqual(string[][]? a, string[][]? b)
     {

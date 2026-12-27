@@ -13,13 +13,17 @@ public enum InlineStyle
     Link = 16
 }
 
-/// <summary>A run of text with one style. <see cref="Url"/> is set for links.</summary>
-public sealed record InlineSpan(string Text, InlineStyle Style, string? Url = null);
+/// <summary>
+/// A run of text with one style. <see cref="Url"/> is set for links; <see cref="Ink"/> is the tone (a name from
+/// <see cref="ToneNames"/>) of coloured text, <see cref="Mark"/> the tone of a highlight.
+/// </summary>
+public sealed record InlineSpan(string Text, InlineStyle Style, string? Url = null, string? Ink = null, string? Mark = null);
 
 /// <summary>
 /// The inline Markdown that block text may contain: **bold**, *italic* or _italic_, `code`, ~~strike~~,
-/// [text](url), and \ to escape a marker. Anything that doesn't form a complete pair stays plain text,
-/// so half-typed formatting never hides characters.
+/// [text](url), and \ to escape a marker; and colour, as HTML that other Markdown tools just show as text:
+/// &lt;span class="nn-blue"&gt;coloured text&lt;/span&gt; and &lt;mark class="nn-yellow"&gt;highlighted&lt;/mark&gt;.
+/// Anything that doesn't form a complete pair stays plain text, so half-typed formatting never hides characters.
 /// </summary>
 public static class InlineMarkdown
 {
@@ -27,7 +31,7 @@ public static class InlineMarkdown
     public static IReadOnlyList<InlineSpan> Parse(string text)
     {
         var spans = new List<InlineSpan>();
-        Parse(text, InlineStyle.None, spans);
+        Parse(text, InlineStyle.None, null, null, spans);
         return Merge(spans);
     }
 
@@ -47,11 +51,29 @@ public static class InlineMarkdown
         if (shownIndex >= shown.Length)
             return markdown.Length;
 
+        // The tags of colour and highlight are skipped whole: their letters (class="nn-blue") must not be taken for shown text
+        var closing = new Dictionary<int, int>(); // where a tone tag closes in the Markdown → the length of its closing tag
         var m = 0;
-        for (var s = 0; s < shownIndex && m < markdown.Length; m++)
+        for (var s = 0; s < shownIndex && m < markdown.Length;)
         {
+            if (closing.TryGetValue(m, out var closeLength))
+            {
+                m += closeLength;
+                continue;
+            }
+
+            if (markdown[m] == '<' && TryTone(markdown, m, out var isMark, out _, out var inner, out var end))
+            {
+                var closeLength2 = (isMark ? "mark" : "span").Length + 3; // </mark>, </span>
+                var closeStart = end - closeLength2;
+                closing[closeStart] = closeLength2;
+                m = closeStart - inner.Length; // just after the opening tag
+                continue;
+            }
+
             if (markdown[m] == shown[s])
                 s++;
+            m++;
         }
 
         return m;
@@ -61,11 +83,12 @@ public static class InlineMarkdown
     public static bool HasFormatting(string text)
     {
         // Most text has no marker characters at all: no need to parse it
-        if (text.AsSpan().IndexOfAny("*_`~[\\") < 0)
+        if (text.AsSpan().IndexOfAny("*_`~[\\<") < 0)
             return false;
 
         var spans = Parse(text);
-        return spans.Count != 1 || spans[0].Style != InlineStyle.None || spans[0].Text != text;
+        return spans.Count != 1 || spans[0].Style != InlineStyle.None || spans[0].Ink is not null || spans[0].Mark is not null
+               || spans[0].Text != text;
     }
 
     /// <summary>The URL of the link at a position in the raw text, if there is one there.</summary>
@@ -90,14 +113,14 @@ public static class InlineMarkdown
         return null;
     }
 
-    private static void Parse(string text, InlineStyle style, List<InlineSpan> spans)
+    private static void Parse(string text, InlineStyle style, string? ink, string? mark, List<InlineSpan> spans)
     {
         var plain = new StringBuilder();
 
         void Flush()
         {
             if (plain.Length > 0)
-                spans.Add(new InlineSpan(plain.ToString(), style));
+                spans.Add(new InlineSpan(plain.ToString(), style, null, ink, mark));
             plain.Clear();
         }
 
@@ -118,7 +141,7 @@ public static class InlineMarkdown
             if (c == '`' && text.IndexOf('`', i + 1) is var codeEnd and > 0 && codeEnd > i + 1)
             {
                 Flush();
-                spans.Add(new InlineSpan(text[(i + 1)..codeEnd], style | InlineStyle.Code));
+                spans.Add(new InlineSpan(text[(i + 1)..codeEnd], style | InlineStyle.Code, null, ink, mark));
                 i = codeEnd + 1;
                 continue;
             }
@@ -126,15 +149,27 @@ public static class InlineMarkdown
             if (c == '[' && TryLink(text, i, out var linkText, out var url, out var linkEnd))
             {
                 Flush();
-                spans.Add(new InlineSpan(linkText, style | InlineStyle.Link, url));
+                spans.Add(new InlineSpan(linkText, style | InlineStyle.Link, url, ink, mark));
                 i = linkEnd;
+                continue;
+            }
+
+            // <span class="nn-blue">text</span> and <mark class="nn-yellow">text</mark>
+            if (c == '<' && TryTone(text, i, out var isMark, out var tone, out var toneInner, out var toneEnd))
+            {
+                Flush();
+                if (isMark)
+                    Parse(toneInner, style, ink, tone, spans);
+                else
+                    Parse(toneInner, style, tone, mark, spans);
+                i = toneEnd;
                 continue;
             }
 
             if (TryPair(text, i, "**", out var inner, out var end) || TryPair(text, i, "__", out inner, out end))
             {
                 Flush();
-                Parse(inner, style | InlineStyle.Bold, spans);
+                Parse(inner, style | InlineStyle.Bold, ink, mark, spans);
                 i = end;
                 continue;
             }
@@ -142,7 +177,7 @@ public static class InlineMarkdown
             if (TryPair(text, i, "~~", out inner, out end))
             {
                 Flush();
-                Parse(inner, style | InlineStyle.Strike, spans);
+                Parse(inner, style | InlineStyle.Strike, ink, mark, spans);
                 i = end;
                 continue;
             }
@@ -150,7 +185,7 @@ public static class InlineMarkdown
             if (TryPair(text, i, "*", out inner, out end) || TryPair(text, i, "_", out inner, out end))
             {
                 Flush();
-                Parse(inner, style | InlineStyle.Italic, spans);
+                Parse(inner, style | InlineStyle.Italic, ink, mark, spans);
                 i = end;
                 continue;
             }
@@ -206,6 +241,37 @@ public static class InlineMarkdown
         return false;
     }
 
+    // <span class="nn-blue">...</span> or <mark class="nn-yellow">...</mark> at a position (the tone has to be a known one)
+    private static bool TryTone(string text, int start, out bool isMark, out string tone, out string inner, out int end)
+    {
+        isMark = false;
+        tone = inner = "";
+        end = 0;
+
+        string tag;
+        if (string.CompareOrdinal(text, start, "<span class=\"nn-", 0, 16) == 0)
+            tag = "span";
+        else if (string.CompareOrdinal(text, start, "<mark class=\"nn-", 0, 16) == 0)
+            tag = "mark";
+        else
+            return false;
+
+        var nameStart = start + 16;
+        var nameEnd = text.IndexOf("\">", nameStart, StringComparison.Ordinal);
+        if (nameEnd < 0 || !ToneNames.IsTone(text[nameStart..nameEnd]))
+            return false;
+
+        var close = text.IndexOf("</" + tag + ">", nameEnd + 2, StringComparison.Ordinal);
+        if (close < 0)
+            return false;
+
+        isMark = tag == "mark";
+        tone = text[nameStart..nameEnd];
+        inner = text[(nameEnd + 2)..close];
+        end = close + tag.Length + 3;
+        return true;
+    }
+
     // [text](url): text without brackets, url without spaces or closing parenthesis
     private static bool TryLink(string text, int start, out string linkText, out string url, out int end)
     {
@@ -239,7 +305,8 @@ public static class InlineMarkdown
         var merged = new List<InlineSpan>(spans.Count);
         foreach (var span in spans)
         {
-            if (merged.Count > 0 && merged[^1].Style == span.Style && merged[^1].Url == span.Url)
+            if (merged.Count > 0 && merged[^1].Style == span.Style && merged[^1].Url == span.Url
+                && merged[^1].Ink == span.Ink && merged[^1].Mark == span.Mark)
                 merged[^1] = merged[^1] with { Text = merged[^1].Text + span.Text };
             else
                 merged.Add(span);

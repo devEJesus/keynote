@@ -275,6 +275,21 @@ public sealed class BlockService(
         return await UpdatePropsAsync(block, block.Props with { Icon = icon.Trim() }, ct);
     }
 
+    /// <summary>Sets a callout's emoji and colour together (a preset), or just its colour (null icon keeps it); returns the saved version.</summary>
+    public async Task<Block> SetCalloutAsync(Guid id, string? icon, string? tone, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+        if (block.Type != BlockType.Callout)
+            throw new InvalidOperationException($"Block {id} is not a callout.");
+
+        var props = block.Props with
+        {
+            Icon = string.IsNullOrWhiteSpace(icon) ? block.Props.Icon : icon.Trim(),
+            Tone = Formatting.ToneNames.IsTone(tone) ? tone : null
+        };
+        return await UpdatePropsAsync(block, props, ct);
+    }
+
     /// <summary>Collapses or expands a toggle block and returns the saved version.</summary>
     public async Task<Block> SetCollapsedAsync(Guid id, bool collapsed, CancellationToken ct = default)
     {
@@ -534,7 +549,11 @@ public sealed class BlockService(
         BlockType.Todo => new BlockProps { Checked = props?.Checked ?? false, Due = props?.Due },
         BlockType.Image => new BlockProps { Source = props?.Source },
         BlockType.Table => new BlockProps { Rows = props?.Rows ?? NewTable(rows: 3, columns: 3) },
-        BlockType.Callout => new BlockProps { Icon = props?.Icon ?? DefaultCalloutIcon },
+        BlockType.Callout => new BlockProps
+        {
+            Icon = props?.Icon ?? DefaultCalloutIcon,
+            Tone = Formatting.ToneNames.IsTone(props?.Tone) ? props!.Tone : null
+        },
         BlockType.Code => new BlockProps { Language = props?.Language },
         BlockType.Toggle => new BlockProps { Collapsed = props?.Collapsed ?? false },
         _ => BlockProps.Empty

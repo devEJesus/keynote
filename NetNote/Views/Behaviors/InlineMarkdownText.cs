@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using NetNote.Core.Formatting;
+using NetNote.Settings;
 
 namespace NetNote.Views.Behaviors;
 
@@ -85,6 +86,12 @@ public static class InlineMarkdownText
         if (style.HasFlag(InlineStyle.Link)
             && textBlock.TryFindResource("AccentTextFillColorPrimaryBrush", textBlock.ActualThemeVariant, out var accent))
             run.Foreground = accent as IBrush;
+
+        // Colour and highlight: bound to the theme's tone resources, so light/dark and calm/vivid change them at once
+        if (span.Ink is { } ink)
+            run.Bind(TextElement.ForegroundProperty, textBlock.GetResourceObservable(ContentTones.Key(ink, "Ink")));
+        if (span.Mark is { } mark)
+            run.Bind(TextElement.BackgroundProperty, textBlock.GetResourceObservable(ContentTones.Key(mark, "Mark")));
 
         return run;
     }

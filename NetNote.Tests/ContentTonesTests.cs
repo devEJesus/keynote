@@ -14,9 +14,9 @@ public class ContentTonesTests
     {
         var colors = ContentTones.Build(style, dark);
         foreach (var tone in ContentTones.Names)
-            foreach (var part in new[] { "Fill", "Text", "Strong" })
+            foreach (var part in new[] { "Fill", "Text", "Strong", "Ink", "Mark" })
                 Assert.True(colors.ContainsKey(ContentTones.Key(tone, part)), $"{tone} {part}");
-        Assert.Equal(ContentTones.Names.Count * 3, colors.Count);
+        Assert.Equal(ContentTones.Names.Count * 5, colors.Count);
     }
 
     // The text of a tone has to read on its own tint (tags, highlights): WCAG AA for normal text is 4.5
@@ -29,6 +29,26 @@ public class ContentTonesTests
         {
             var ratio = Contrast(colors[ContentTones.Key(tone, "Text")], colors[ContentTones.Key(tone, "Fill")]);
             Assert.True(ratio >= 4.5, $"{tone} ({style}, dark={dark}): {ratio:0.0}");
+        }
+    }
+
+    // Coloured text sits on the page, highlighted text is the page's own ink on the highlight: both have to be readable,
+    // whichever theme preset is in use
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void ColouredText_ReadsOnThePage_AndNormalTextReadsOnAHighlight(ContentStyle style, bool dark)
+    {
+        var colors = ContentTones.Build(style, dark);
+        foreach (var preset in Enum.GetValues<ThemePreset>())
+        {
+            var page = ThemePalette.Build(preset, AccentColor.Indigo, dark);
+            foreach (var tone in ContentTones.Names)
+            {
+                var ink = Contrast(colors[ContentTones.Key(tone, "Ink")], page["PageBackgroundBrush"]);
+                var onMark = Contrast(page["TextFillColorPrimaryBrush"], colors[ContentTones.Key(tone, "Mark")]);
+                Assert.True(ink >= 4.0, $"{tone} ink on {preset} ({style}, dark={dark}): {ink:0.0}");
+                Assert.True(onMark >= 4.5, $"{tone} highlight on {preset} ({style}, dark={dark}): {onMark:0.0}");
+            }
         }
     }
 
