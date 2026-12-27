@@ -12,6 +12,18 @@ public sealed class FakeDialogs : IDialogService
 
     public Task<bool> ConfirmAsync(string title, string message, string confirmText) => Task.FromResult(ConfirmAnswer);
 
+    /// <summary>The index <see cref="ChooseAsync"/> answers with (-1: closed without an answer).</summary>
+    public int ChoiceAnswer { get; set; } = -1;
+
+    /// <summary>The questions asked with several answers: message and the answers' texts.</summary>
+    public List<(string Message, IReadOnlyList<string> Choices)> Questions { get; } = [];
+
+    public Task<int> ChooseAsync(string title, string message, IReadOnlyList<string> choices)
+    {
+        Questions.Add((message, choices));
+        return Task.FromResult(ChoiceAnswer);
+    }
+
     public Task ShowErrorAsync(string title, string message)
     {
         Errors.Add($"{title}: {message}");
@@ -55,6 +67,13 @@ public sealed class FakeSettings : ISettingsStore
         Current = settings;
         return Task.CompletedTask;
     }
+}
+
+/// <summary>The time since the last key or mouse movement, as set by the test.</summary>
+public sealed class FakeIdle : IIdleSource
+{
+    public TimeSpan? Idle { get; set; } = TimeSpan.Zero;
+    public TimeSpan? GetIdleTime() => Idle;
 }
 
 public sealed class FakeTheme : IThemeService

@@ -12,8 +12,15 @@ public sealed class TimeRepository(ISqliteConnectionFactory connectionFactory) :
     // Aliases in the order of TimeEntry's constructor
     private const string SelectColumns = """
         e.id AS Id, e.page_id AS PageId, e.started_at AS StartedAt, e.ended_at AS EndedAt, e.device_id AS DeviceId,
-        e.created_at AS CreatedAt, e.updated_at AS UpdatedAt, e.deleted_at AS DeletedAt
+        e.created_at AS CreatedAt, e.updated_at AS UpdatedAt, e.deleted_at AS DeletedAt, e.note AS Note
         """;
+
+    public async Task<TimeEntry?> GetAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await connectionFactory.OpenAsync(ct).ConfigureAwait(false);
+        return await connection.QuerySingleOrDefaultAsync<TimeEntry>(
+            $"SELECT {SelectColumns} FROM time_entries e WHERE e.id = @Id", new { Id = id, ct }).ConfigureAwait(false);
+    }
 
     public async Task<TimeEntry?> GetRunningAsync(CancellationToken ct = default)
     {
@@ -59,7 +66,7 @@ public sealed class TimeRepository(ISqliteConnectionFactory connectionFactory) :
             """,
             new { From = from, To = to, ct }).ConfigureAwait(false);
 
-        return rows.Select(r => (new TimeEntry(r.Id, r.PageId, r.StartedAt, r.EndedAt, r.DeviceId, r.CreatedAt, r.UpdatedAt, r.DeletedAt),
+        return rows.Select(r => (new TimeEntry(r.Id, r.PageId, r.StartedAt, r.EndedAt, r.DeviceId, r.CreatedAt, r.UpdatedAt, r.DeletedAt, r.Note),
             r.Title, r.Icon)).ToList();
     }
 
@@ -70,13 +77,13 @@ public sealed class TimeRepository(ISqliteConnectionFactory connectionFactory) :
 
         await connection.ExecuteAsync(
             """
-            INSERT INTO time_entries (id, page_id, started_at, ended_at, created_at, updated_at, deleted_at, device_id)
-            VALUES (@Id, @PageId, @StartedAt, @EndedAt, @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId)
+            INSERT INTO time_entries (id, page_id, started_at, ended_at, created_at, updated_at, deleted_at, device_id, note)
+            VALUES (@Id, @PageId, @StartedAt, @EndedAt, @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId, @Note)
             """,
             new
             {
                 entry.Id, entry.PageId, entry.StartedAt, entry.EndedAt, entry.CreatedAt, entry.UpdatedAt,
-                entry.DeletedAt, entry.DeviceId, ct
+                entry.DeletedAt, entry.DeviceId, entry.Note, ct
             },
             transaction).ConfigureAwait(false);
 
@@ -86,7 +93,8 @@ public sealed class TimeRepository(ISqliteConnectionFactory connectionFactory) :
             ("started_at", entry.StartedAt),
             ("ended_at", entry.EndedAt),
             ("created_at", entry.CreatedAt),
-            ("deleted_at", entry.DeletedAt)
+            ("deleted_at", entry.DeletedAt),
+            ("note", entry.Note)
         };
         await ChangeLog.WriteAsync(connection, transaction, Entity, entry.Id, changes, entry.UpdatedAt, entry.DeviceId, ct)
             .ConfigureAwait(false);
@@ -108,16 +116,18 @@ public sealed class TimeRepository(ISqliteConnectionFactory connectionFactory) :
         if (existing.StartedAt != entry.StartedAt) changes.Add(("started_at", entry.StartedAt));
         if (existing.EndedAt != entry.EndedAt) changes.Add(("ended_at", entry.EndedAt));
         if (existing.DeletedAt != entry.DeletedAt) changes.Add(("deleted_at", entry.DeletedAt));
+        if (existing.Note != entry.Note) changes.Add(("note", entry.Note));
         if (changes.Count == 0)
             return;
 
         await connection.ExecuteAsync(
             """
             UPDATE time_entries
-            SET started_at = @StartedAt, ended_at = @EndedAt, updated_at = @UpdatedAt, deleted_at = @DeletedAt, device_id = @DeviceId
+            SET started_at = @StartedAt, ended_at = @EndedAt, updated_at = @UpdatedAt, deleted_at = @DeletedAt, device_id = @DeviceId,
+                note = @Note
             WHERE id = @Id
             """,
-            new { entry.Id, entry.StartedAt, entry.EndedAt, entry.UpdatedAt, entry.DeletedAt, entry.DeviceId, ct },
+            new { entry.Id, entry.StartedAt, entry.EndedAt, entry.UpdatedAt, entry.DeletedAt, entry.DeviceId, entry.Note, ct },
             transaction).ConfigureAwait(false);
 
         await ChangeLog.WriteAsync(connection, transaction, Entity, entry.Id, changes, entry.UpdatedAt, entry.DeviceId, ct)
@@ -136,6 +146,7 @@ public sealed class TimeRepository(ISqliteConnectionFactory connectionFactory) :
         public DateTimeOffset CreatedAt { get; init; }
         public DateTimeOffset UpdatedAt { get; init; }
         public DateTimeOffset? DeletedAt { get; init; }
+        public string? Note { get; init; }
         public string Title { get; init; } = "";
         public string? Icon { get; init; }
     }

@@ -287,6 +287,25 @@
                 </DockPanel>
             </Border>
 
+            <!-- ============ Timer ============ -->
+            <TextBlock Classes="heading" Text="TIMER" />
+            <Border Classes="card">
+                <DockPanel Classes="setting">
+                    <ListBox DockPanel.Dock="Right" Classes="segmented" ItemsSource="{Binding Settings.IdleChoices}"
+                             SelectedItem="{Binding Settings.SelectedIdle, Mode=TwoWay}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="vm:Choice">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Classes="label">
+                        <TextBlock Classes="name" Text="Ask about time away" />
+                        <TextBlock Classes="explain" Text="When you've been away from the computer this long while a timer runs, you're asked when you're back whether to keep that time. Also after the computer sleeps." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- ============ Data ============ -->
             <TextBlock Classes="heading" Text="DATA &amp; BACKUPS" />
             <Border Classes="card">

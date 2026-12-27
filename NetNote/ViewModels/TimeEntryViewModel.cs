@@ -26,6 +26,9 @@ public partial class TimeEntryViewModel : ViewModelBase
 
     public bool IsDurationValid => TimeService.ParseDuration(Duration) is not null;
 
+    /// <summary>What was done in this period; Enter saves it.</summary>
+    [ObservableProperty] public partial string Note { get; set; }
+
     public TimeEntryViewModel(TimeEntry entry, TimeService time, DateTimeOffset now, Func<Task> changed)
     {
         Entry = entry;
@@ -37,7 +40,11 @@ public partial class TimeEntryViewModel : ViewModelBase
         When = $"{start.ToString("ddd MMM d, HH:mm", CultureInfo.CurrentCulture)}" +
                (end is { } e ? $"–{e.ToString("HH:mm", CultureInfo.CurrentCulture)}" : "  running");
         Duration = TimeService.Format(entry.Duration(now));
+        Note = entry.Note ?? "";
     }
+
+    [RelayCommand]
+    private Task SaveNoteAsync() => Task.Run(() => _time.SetNoteAsync(Entry, Note));
 
     [RelayCommand]
     private async Task SaveDurationAsync()

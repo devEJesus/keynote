@@ -27,6 +27,9 @@ public sealed class AppUnderTest : IAsyncDisposable
     public FakeDialogs Dialogs { get; } = new();
     public FakeClipboard Clipboard { get; } = new();
 
+    /// <summary>How long the person has been away from the computer, as the timer sees it.</summary>
+    public FakeIdle Idle { get; } = new();
+
     private readonly ServiceProvider _viewModels;
 
     /// <summary>The app's services and ViewModels in this test (fakes included).</summary>
@@ -50,6 +53,7 @@ public sealed class AppUnderTest : IAsyncDisposable
         services.AddSingleton<ISettingsStore, FakeSettings>();
         services.AddSingleton<IThemeService, FakeTheme>();
         services.AddTransient<SettingsViewModel>();
+        services.AddSingleton<IIdleSource>(Idle);
         services.AddSingleton<TimeTrackerViewModel>();
         services.AddSingleton<NetNote.Updates.IUpdateService, FakeUpdates>();
         services.AddSingleton<UpdatesViewModel>();

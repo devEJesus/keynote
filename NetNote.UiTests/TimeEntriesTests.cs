@@ -52,7 +52,7 @@ public class TimeEntriesTests
         await app.Main.Timer.ExportCsvCommand.ExecuteAsync(null);
 
         var lines = (await File.ReadAllTextAsync(file)).TrimEnd().Split('\n');
-        Assert.Equal("Date,Page,Start,End,Hours", lines[0].TrimStart('﻿'));
-        Assert.EndsWith(",2.00", Assert.Single(lines[1..]));
+        Assert.Equal("Date,Page,Start,End,Hours,Note", lines[0].TrimStart('﻿'));
+        Assert.EndsWith(",2.00,", Assert.Single(lines[1..]));
     }
 }

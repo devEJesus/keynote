@@ -43,6 +43,12 @@ public sealed record AppSettings
 
     public BackupFrequency Backups { get; init; } = BackupFrequency.Daily;
 
+    /// <summary>Minutes without keys or mouse after which a running timer asks about the time away when you're back; 0 = never.</summary>
+    public int IdleMinutes { get; init; } = 10;
+
+    /// <summary>When the app was last seen with a timer running (written every minute then, and at close): a timer found running at the next start is compared with it.</summary>
+    public DateTimeOffset? LastSeenAt { get; init; }
+
     /// <summary>How many automatic backups to keep (older ones are removed).</summary>
     public int BackupsToKeep { get; init; } = 7;
 

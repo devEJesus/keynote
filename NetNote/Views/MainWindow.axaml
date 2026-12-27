@@ -215,19 +215,53 @@
                     </Button>
 
                     <!-- The running timer, from any page: click to open its page, square to stop -->
-                    <DockPanel IsVisible="{Binding Timer.IsRunning}" Margin="8,4,8,0">
-                        <Button DockPanel.Dock="Right" Classes="tool on" ToolTip.Tip="Stop the timer" Command="{Binding Timer.StopCommand}">
-                            <TextBlock Classes="icon" Text="&#xE71A;" FontSize="12" />
-                        </Button>
-                        <Button Classes="navItem" Margin="0" Command="{Binding Timer.OpenRunningPageCommand}">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding Timer.Elapsed}" FontSize="12"
-                                           Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                                <TextBlock Classes="icon" DockPanel.Dock="Left" Text="&#xE916;" Foreground="{DynamicResource AccentBrush}" />
-                                <TextBlock Text="{Binding Timer.RunningTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                            </DockPanel>
-                        </Button>
-                    </DockPanel>
+                    <!-- The timer, from any view: its page and session time, pause, stop -->
+                    <Border Classes="timerCard" Classes.paused="{Binding Timer.IsPaused}" IsVisible="{Binding Timer.HasTimer}" Margin="10,6,10,0">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Classes="tool" Command="{Binding Timer.PauseOrResumeCommand}">
+                                    <Panel>
+                                        <TextBlock Classes="icon" Text="&#xE769;" FontSize="12" IsVisible="{Binding Timer.IsRunning}" />
+                                        <TextBlock Classes="icon" Text="&#xE768;" FontSize="12" IsVisible="{Binding Timer.IsPaused}" />
+                                    </Panel>
+                                </Button>
+                                <Button Classes="tool" ToolTip.Tip="Stop the timer" Command="{Binding Timer.StopCommand}">
+                                    <TextBlock Classes="icon" Text="&#xE71A;" FontSize="12" />
+                                </Button>
+                            </StackPanel>
+                            <Button Classes="timerTitle" Command="{Binding Timer.OpenRunningPageCommand}" ToolTip.Tip="Open the page">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Timer.RunningTitle}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Classes="icon" Text="&#xE91F;" FontSize="8" VerticalAlignment="Center" IsVisible="{Binding Timer.IsRunning}"
+                                                   Foreground="{DynamicResource AccentBrush}" />
+                                        <TextBlock Text="Paused" FontSize="12" IsVisible="{Binding Timer.IsPaused}"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                        <TextBlock Text="{Binding Timer.Elapsed}" FontSize="12" Foreground="{DynamicResource AccentBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Button>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- After a stop: what was done (Enter saves it on the entries, Esc skips) -->
+                    <Border Classes="timerCard" IsVisible="{Binding Timer.IsNotePromptOpen}" Margin="10,6,10,0">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding Timer.NoteSummary, StringFormat='Logged {0}'}" FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBox Text="{Binding Timer.NoteText, Mode=TwoWay}" PlaceholderText="What did you work on?"
+                                     behaviors:FocusRequest.Caret="{Binding Timer.NoteFocus, Mode=TwoWay}">
+                                <TextBox.KeyBindings>
+                                    <KeyBinding Gesture="Enter" Command="{Binding Timer.SaveNoteCommand}" />
+                                    <KeyBinding Gesture="Escape" Command="{Binding Timer.SkipNoteCommand}" />
+                                </TextBox.KeyBindings>
+                            </TextBox>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                                <Button Classes="tool" Content="Skip" Command="{Binding Timer.SkipNoteCommand}" FontSize="12" />
+                                <Button Classes="tool on" Content="Save" Command="{Binding Timer.SaveNoteCommand}" FontSize="12" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- At the bottom: settings and the shortcuts overview -->
@@ -272,12 +306,46 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" IsVisible="{Binding ShowsEditor}"
                             chrome:WindowDecorationProperties.ElementRole="User">
                     <StackPanel Orientation="Horizontal" Spacing="2" DataContext="{Binding Editor}" x:DataType="vm:PageEditorViewModel">
+                        <!-- The timer: one pill. Start; or this session's time with pause and stop (accent while counting).
+                             Next to it the time on the page, which opens its entries. -->
+                        <Border Classes="timerPill" Classes.live="{Binding IsTimerHere}" Classes.paused="{Binding IsTimerPausedHere}"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Classes="pillButton" IsVisible="{Binding NoTimerHere}" Command="{Binding StartTimerCommand}"
+                                        ToolTip.Tip="{Binding StartTimerTip}">
+                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                        <TextBlock Classes="icon" Text="&#xE768;" FontSize="11" />
+                                        <TextBlock Text="Start timer" />
+                                    </StackPanel>
+                                </Button>
+
+                                <StackPanel Orientation="Horizontal" IsVisible="{Binding HasTimerHere}">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" Margin="10,0,4,0" VerticalAlignment="Center">
+                                        <TextBlock Classes="icon" Text="&#xE91F;" FontSize="9" IsVisible="{Binding IsTimerHere}" VerticalAlignment="Center" />
+                                        <TextBlock Text="Paused" IsVisible="{Binding IsTimerPausedHere}" FontSize="12.5" />
+                                        <TextBlock Classes="pillTime" Text="{Binding Timer.Elapsed}" />
+                                    </StackPanel>
+                                    <Button Classes="pillButton" Command="{Binding Timer.PauseOrResumeCommand}" Padding="7,4">
+                                        <Panel>
+                                            <TextBlock Classes="icon" Text="&#xE769;" FontSize="12" IsVisible="{Binding IsTimerHere}" />
+                                            <TextBlock Classes="icon" Text="&#xE768;" FontSize="12" IsVisible="{Binding IsTimerPausedHere}" />
+                                        </Panel>
+                                        <ToolTip.Tip>
+                                            <TextBlock Text="Pause" IsVisible="{Binding IsTimerHere}" />
+                                        </ToolTip.Tip>
+                                    </Button>
+                                    <Button Classes="pillButton" Command="{Binding Timer.StopCommand}" Padding="7,4" ToolTip.Tip="Stop the timer">
+                                        <TextBlock Classes="icon" Text="&#xE71A;" FontSize="12" />
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Time on the page (and its subpages): its entries, logging time -->
                         <Button Classes="tool" Command="{Binding LoadTimeEntriesCommand}" ToolTip.Tip="Time on this page">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock Classes="icon" Text="&#xE917;" />
-                                <TextBlock Text="{Binding TimeTotal}" IsVisible="{Binding TimeTotal, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                           VerticalAlignment="Center" FontSize="12" />
+                                <TextBlock Text="{Binding TimeButtonText}" VerticalAlignment="Center" FontSize="12" />
                             </StackPanel>
                             <Button.Flyout>
                                 <Flyout Placement="BottomEdgeAlignedLeft">
@@ -289,7 +357,8 @@
                                             <ItemsControl ItemsSource="{Binding TimeEntries}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate DataType="vm:TimeEntryViewModel">
-                                                        <DockPanel Margin="0,2">
+                                                      <StackPanel Margin="0,2">
+                                                        <DockPanel>
                                                             <Button DockPanel.Dock="Right" Classes="headerAction" Content="&#x2715;"
                                                                     ToolTip.Tip="Remove this entry" Command="{Binding DeleteCommand}" />
                                                             <TextBox DockPanel.Dock="Right" Width="80" Text="{Binding Duration, Mode=TwoWay}"
@@ -300,6 +369,13 @@
                                                             </TextBox>
                                                             <TextBlock Text="{Binding When}" VerticalAlignment="Center" FontSize="12" />
                                                         </DockPanel>
+                                                        <TextBox Classes="entryNote" Text="{Binding Note, Mode=TwoWay}" PlaceholderText="Add a note (Enter to save)"
+                                                                 IsEnabled="{Binding !IsRunning}">
+                                                            <TextBox.KeyBindings>
+                                                                <KeyBinding Gesture="Enter" Command="{Binding SaveNoteCommand}" />
+                                                            </TextBox.KeyBindings>
+                                                        </TextBox>
+                                                      </StackPanel>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
@@ -318,17 +394,6 @@
                                     </StackPanel>
                                 </Flyout>
                             </Button.Flyout>
-                        </Button>
-
-                        <!-- The timer: start, or the running time with stop -->
-                        <Button Classes="tool" IsVisible="{Binding !IsTimerHere}" Command="{Binding StartTimerCommand}" ToolTip.Tip="Start the timer">
-                            <TextBlock Classes="icon" Text="&#xE768;" />
-                        </Button>
-                        <Button Classes="tool on" IsVisible="{Binding IsTimerHere}" Command="{Binding Timer.StopCommand}" ToolTip.Tip="Stop the timer">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Classes="icon" Text="&#xE71A;" FontSize="12" />
-                                <TextBlock Text="{Binding Timer.Elapsed}" VerticalAlignment="Center" FontSize="12" />
-                            </StackPanel>
                         </Button>
 
                         <Button Classes="tool" Classes.on="{Binding Page.IsFavorite}" Command="{Binding Page.ToggleFavoriteCommand}" ToolTip.Tip="Favorite">

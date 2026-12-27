@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NetNote.ViewModels"
+        x:Class="NetNote.Views.ChoiceDialog"
+        x:DataType="vm:ChoiceDialogViewModel"
+        Icon="/Assets/netnote.ico"
+        Title="{Binding Title}"
+        Width="440"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+    <StackPanel Margin="24" Spacing="18">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+
+        <!-- One button per answer, stacked; the first is the default (Enter), Esc closes without an answer -->
+        <ItemsControl ItemsSource="{Binding Choices}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:ChoiceButtonViewModel">
+                    <Button Content="{Binding Text}" Tag="{Binding Index}" Click="OnChoiceClick"
+                            IsDefault="{Binding IsFirst}" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left" Margin="0,3" Padding="14,9" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</Window>

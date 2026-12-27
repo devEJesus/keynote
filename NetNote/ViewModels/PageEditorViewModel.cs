@@ -233,8 +233,21 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     /// <summary>The window's time tracker (one timer at a time, for any page).</summary>
     public TimeTrackerViewModel Timer { get; }
 
-    /// <summary>True while the timer runs for this page: the button shows Stop and the running time.</summary>
-    public bool IsTimerHere => Timer.RunningPageId == Page.Id;
+    /// <summary>True while the timer is counting on this page.</summary>
+    public bool IsTimerHere => Timer.IsRunning && Timer.RunningPageId == Page.Id;
+
+    /// <summary>The timer is on this page but paused.</summary>
+    public bool IsTimerPausedHere => Timer.IsPaused && Timer.RunningPageId == Page.Id;
+
+    /// <summary>The timer is on this page (counting or paused): the top bar shows its time, pause and stop.</summary>
+    public bool HasTimerHere => IsTimerHere || IsTimerPausedHere;
+
+    public bool NoTimerHere => !HasTimerHere;
+
+    /// <summary>What Start does here: starting on another page stops the timer that runs there.</summary>
+    public string StartTimerTip => Timer.HasTimer && Timer.RunningPageId != Page.Id
+        ? $"Start here (stops the timer on “{Timer.RunningTitle}”)"
+        : "Start the timer";
 
     /// <summary>"Total 3h 20m": time on this page and its subpages; empty when there's none.</summary>
     [ObservableProperty]
@@ -310,17 +323,27 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         TimeTotal = total > TimeSpan.Zero ? $"Total {TimeService.Format(total)}" : "";
     }
 
-    private void OnTimerChanged()
+    private void TimerStateChanged()
     {
         OnPropertyChanged(nameof(IsTimerHere));
+        OnPropertyChanged(nameof(IsTimerPausedHere));
+        OnPropertyChanged(nameof(HasTimerHere));
+        OnPropertyChanged(nameof(NoTimerHere));
+        OnPropertyChanged(nameof(StartTimerTip));
+    }
+
+    private void OnTimerChanged()
+    {
+        TimerStateChanged();
         _ = LoadTimeAsync();
         _ = RefreshProjectAsync();
     }
 
     private void OnTimerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TimeTrackerViewModel.RunningPageId))
-            OnPropertyChanged(nameof(IsTimerHere));
+        if (e.PropertyName is nameof(TimeTrackerViewModel.RunningPageId) or nameof(TimeTrackerViewModel.State)
+            or nameof(TimeTrackerViewModel.RunningTitle))
+            TimerStateChanged();
         else if (e.PropertyName == nameof(TimeTrackerViewModel.Elapsed) && IsTimerHere)
             ShowTimeTotal();
     }

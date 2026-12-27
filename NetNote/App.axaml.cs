@@ -55,6 +55,7 @@ public partial class App : Application
         services.AddSingleton<ISettingsStore>(_ => new JsonSettingsStore(Path.Combine(appFolder, "settings.json")));
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddTransient<SettingsViewModel>();
+        services.AddSingleton<IIdleSource>(OperatingSystem.IsWindows() ? new WindowsIdleSource() : new NoIdleSource());
         services.AddSingleton<TimeTrackerViewModel>();
         services.AddSingleton<NetNote.Updates.IUpdateService, NetNote.Updates.VelopackUpdateService>();
         services.AddSingleton<UpdatesViewModel>();
@@ -111,7 +112,12 @@ public partial class App : Application
 
             // Read the window's layout now, while it's still open
             var settings = Services.GetRequiredService<ISettingsStore>();
-            var updated = WindowLayout.Capture(window, settings.Current) with { LastPageId = mainViewModel.CurrentPageId };
+            var updated = WindowLayout.Capture(window, settings.Current) with
+            {
+                LastPageId = mainViewModel.CurrentPageId,
+                // A timer still running is compared with this at the next start
+                LastSeenAt = mainViewModel.Timer.IsRunning ? DateTimeOffset.UtcNow : settings.Current.LastSeenAt
+            };
 
             await mainViewModel.FlushAsync();
             await settings.SaveAsync(updated);

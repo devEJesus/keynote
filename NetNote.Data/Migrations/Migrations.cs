@@ -162,6 +162,11 @@ internal static class Migrations
             deleted_at      INTEGER NULL,       -- set when the page stops being a project
             device_id       TEXT    NOT NULL
         ) STRICT;
+        """,
+
+        // 9: a note on a time entry: what was done in that period
+        """
+        ALTER TABLE time_entries ADD COLUMN note TEXT NULL;
         """
     ];
 }

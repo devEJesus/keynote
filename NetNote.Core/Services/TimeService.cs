@@ -18,7 +18,7 @@ public sealed class TimeService(ITimeRepository entries, IClock clock, IDeviceIn
         {
             if (running.PageId == pageId)
                 return running; // already timing this page
-            await StopAsync(ct);
+            await StopAsync(ct: ct);
         }
 
         var now = clock.UtcNow;
@@ -27,17 +27,63 @@ public sealed class TimeService(ITimeRepository entries, IClock clock, IDeviceIn
         return entry;
     }
 
-    /// <summary>Stops the running timer, if any. Returns the finished entry.</summary>
-    public async Task<TimeEntry?> StopAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Stops the running timer, if any: now, or at <paramref name="at"/> (e.g. when you left the computer; never before
+    /// it started, nor in the future). Returns the finished entry; null if there was none, or if it ended up empty
+    /// (stopped where it started), in which case it's removed.
+    /// </summary>
+    public async Task<TimeEntry?> StopAsync(DateTimeOffset? at = null, CancellationToken ct = default)
     {
         if (await entries.GetRunningAsync(ct) is not { } running)
             return null;
 
         var now = clock.UtcNow;
-        var stopped = running with { EndedAt = now, UpdatedAt = now, DeviceId = device.Id };
+        var end = at is { } chosen ? Clamp(chosen, running.StartedAt, now) : now;
+        if (at is not null && end <= running.StartedAt)
+        {
+            await entries.UpdateAsync(running with { DeletedAt = now, UpdatedAt = now, DeviceId = device.Id }, ct);
+            return null;
+        }
+
+        var stopped = running with { EndedAt = end, UpdatedAt = now, DeviceId = device.Id };
         await entries.UpdateAsync(stopped, ct);
         return stopped;
     }
+
+    private static DateTimeOffset Clamp(DateTimeOffset value, DateTimeOffset min, DateTimeOffset max) =>
+        value < min ? min : value > max ? max : value;
+
+    /// <summary>
+    /// Takes time out of the running entry (you were away from <paramref name="from"/> until <paramref name="until"/>):
+    /// the entry ends where you left and the timer goes on from <paramref name="until"/> in a new entry on the same page.
+    /// Returns the entry that ended (null if nothing was left of it) and the one that runs now; null if no timer ran.
+    /// </summary>
+    public async Task<(TimeEntry? Ended, TimeEntry Running)?> RemoveAwayTimeAsync(
+        DateTimeOffset from, DateTimeOffset until, CancellationToken ct = default)
+    {
+        if (await entries.GetRunningAsync(ct) is not { } running)
+            return null;
+
+        var ended = await StopAsync(from, ct);
+        var now = clock.UtcNow;
+        var resumeAt = until > now ? now : until;
+        var next = new TimeEntry(Guid.CreateVersion7(), running.PageId, resumeAt, null, device.Id, now, now, null);
+        await entries.InsertAsync(next, ct);
+        return (ended, next);
+    }
+
+    /// <summary>Saves what was done in these entries (a session can be several, around pauses); empty clears it.</summary>
+    public async Task SetNoteAsync(IEnumerable<Guid> entryIds, string? note, CancellationToken ct = default)
+    {
+        var text = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        var now = clock.UtcNow;
+        foreach (var id in entryIds)
+            if (await entries.GetAsync(id, ct) is { IsDeleted: false } entry)
+                await entries.UpdateAsync(entry with { Note = text, UpdatedAt = now, DeviceId = device.Id }, ct);
+    }
+
+    /// <summary>Saves the note of one entry (the entries list).</summary>
+    public Task SetNoteAsync(TimeEntry entry, string? note, CancellationToken ct = default) => SetNoteAsync([entry.Id], note, ct);
 
     /// <summary>Time spent on a page and all its subpages; a running timer counts up to now.</summary>
     public async Task<TimeSpan> GetTotalAsync(Guid pageId, CancellationToken ct = default)
@@ -147,7 +193,7 @@ public sealed class TimeService(ITimeRepository entries, IClock clock, IDeviceIn
     {
         var now = clock.UtcNow;
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
-        var csv = new System.Text.StringBuilder("Date,Page,Start,End,Hours\n");
+        var csv = new System.Text.StringBuilder("Date,Page,Start,End,Hours,Note\n");
 
         foreach (var (entry, title, _) in await entries.GetBetweenAsync(from, to, ct))
         {
@@ -157,7 +203,8 @@ public sealed class TimeService(ITimeRepository entries, IClock clock, IDeviceIn
                .Append(Quote(title)).Append(',')
                .Append(start.ToString("HH:mm", invariant)).Append(',')
                .Append(entry.EndedAt is null ? "running" : end.ToString("HH:mm", invariant)).Append(',')
-               .Append((end - start).TotalHours.ToString("0.00", invariant)).Append('\n');
+               .Append((end - start).TotalHours.ToString("0.00", invariant)).Append(',')
+               .Append(Quote(entry.Note ?? "")).Append('\n');
         }
 
         return csv.ToString();

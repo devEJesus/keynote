@@ -12,6 +12,15 @@ public sealed class DialogService : IDialogService
     public Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
         ShowAsync(new ConfirmDialogViewModel(title, message, confirmText, canCancel: true));
 
+    public async Task<int> ChooseAsync(string title, string message, IReadOnlyList<string> choices)
+    {
+        if (MainWindow is not { } owner)
+            return -1;
+
+        var dialog = new ChoiceDialog { DataContext = new ChoiceDialogViewModel(title, message, choices) };
+        return await dialog.ShowDialog<int?>(owner) ?? -1; // the X and Esc give no answer
+    }
+
     public Task ShowErrorAsync(string title, string message) =>
         ShowAsync(new ConfirmDialogViewModel(title, message, confirmText: "OK", canCancel: false));
 

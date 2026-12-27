@@ -31,6 +31,9 @@ public sealed class TestDatabase : IAsyncDisposable
     public TaskService Tasks => Services.GetRequiredService<TaskService>();
     public ProjectService Projects => Services.GetRequiredService<ProjectService>();
     public IClock Clock => Services.GetRequiredService<IClock>();
+
+    /// <summary>Moves the fake clock on by a span (bigger than the 1 ms every read adds).</summary>
+    public void Advance(TimeSpan by) => ((FakeClock)Clock).Advance(by);
     public IPageRepository PageRepository => Services.GetRequiredService<IPageRepository>();
 
     private TestDatabase()
@@ -105,6 +108,9 @@ public sealed class FakeClock : IClock
 {
     private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     public DateTimeOffset UtcNow => _now = _now.AddMilliseconds(1);
+
+    /// <summary>Moves the clock on (a pause, a night, a sleeping computer).</summary>
+    public void Advance(TimeSpan by) => _now = _now.Add(by);
 }
 
 public sealed class FakeDevice : IDeviceInfo

@@ -56,6 +56,12 @@ public partial class SettingsViewModel : ViewModelBase
         new(StartView.LastPage, "Last page"), new(StartView.Today, "Today"), new(StartView.Projects, "Projects")
     ];
 
+    /// <summary>How long without keys or mouse before a running timer asks about the time away (minutes; 0 = never).</summary>
+    public IReadOnlyList<Choice> IdleChoices { get; } =
+    [
+        new(0, "Off"), new(5, "5 min"), new(10, "10 min"), new(20, "20 min"), new(30, "30 min")
+    ];
+
     public IReadOnlyList<Choice> BackupFrequencies { get; } =
     [
         new(BackupFrequency.Daily, "Daily"), new(BackupFrequency.Weekly, "Weekly"), new(BackupFrequency.Off, "Off")
@@ -68,6 +74,7 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial Choice SelectedWidth { get; set; }
     [ObservableProperty] public partial Choice SelectedStartView { get; set; }
     [ObservableProperty] public partial Choice SelectedBackupFrequency { get; set; }
+    [ObservableProperty] public partial Choice SelectedIdle { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TextSizeLabel))]
@@ -107,6 +114,7 @@ public partial class SettingsViewModel : ViewModelBase
         SelectedWidth = Find(Widths, s.Width);
         SelectedStartView = Find(StartViews, s.StartWith);
         SelectedBackupFrequency = Find(BackupFrequencies, s.Backups);
+        SelectedIdle = Find(IdleChoices, s.IdleMinutes);
         TextSize = s.TextSize;
         BackupsToKeep = s.BackupsToKeep;
         _loading = false;
@@ -140,6 +148,7 @@ public partial class SettingsViewModel : ViewModelBase
         Width = (PageWidth)SelectedWidth.Value,
         StartWith = (StartView)SelectedStartView.Value,
         Backups = (BackupFrequency)SelectedBackupFrequency.Value,
+        IdleMinutes = (int)SelectedIdle.Value,
         TextSize = Math.Round(TextSize),
         BackupsToKeep = (int)Math.Clamp(BackupsToKeep, 1, 365)
     };
@@ -152,6 +161,7 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnSelectedWidthChanged(Choice value) => Changed();
     partial void OnSelectedStartViewChanged(Choice value) => Changed();
     partial void OnSelectedBackupFrequencyChanged(Choice value) => Changed();
+    partial void OnSelectedIdleChanged(Choice value) => Changed();
     partial void OnTextSizeChanged(double value) => Changed();
     partial void OnBackupsToKeepChanged(decimal value) => Changed();
 
@@ -161,7 +171,7 @@ public partial class SettingsViewModel : ViewModelBase
     {
         // A ListBox briefly has no selection while its items change: ignore that, and changes while loading
         if (_loading || SelectedTheme is null || SelectedPreset is null || SelectedAccent is null || SelectedFont is null
-            || SelectedWidth is null || SelectedStartView is null || SelectedBackupFrequency is null)
+            || SelectedWidth is null || SelectedStartView is null || SelectedBackupFrequency is null || SelectedIdle is null)
             return;
 
         var updated = Current;

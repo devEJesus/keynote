@@ -4,6 +4,9 @@ namespace NetNote.Core.Abstractions;
 
 public interface ITimeRepository
 {
+    /// <summary>One entry by id (including a deleted one); null if it doesn't exist.</summary>
+    Task<TimeEntry?> GetAsync(Guid id, CancellationToken ct = default);
+
     /// <summary>The entry whose timer is running, if any (there is at most one).</summary>
     Task<TimeEntry?> GetRunningAsync(CancellationToken ct = default);
 

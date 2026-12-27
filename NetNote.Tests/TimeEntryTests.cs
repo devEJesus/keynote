@@ -50,9 +50,9 @@ public class TimeEntryTests
         var csv = await db.Time.ExportCsvAsync(start.AddDays(-1), start.AddDays(1));
 
         var lines = csv.TrimEnd().Split('\n');
-        Assert.Equal("Date,Page,Start,End,Hours", lines[0]);
+        Assert.Equal("Date,Page,Start,End,Hours,Note", lines[0]);
         Assert.Equal(2, lines.Length);
         Assert.Contains("\"Client A, design\"", lines[1]);
-        Assert.EndsWith(",0.75", lines[1]);
+        Assert.EndsWith(",0.75,", lines[1]); // no note
     }
 }
