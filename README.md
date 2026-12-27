@@ -48,7 +48,7 @@ Press **Ctrl+/** or **F1** in the app for every keyboard shortcut.
 Download `NetNote-win-Setup.exe` from the [latest release](../../releases/latest) and run it. NetNote updates
 itself: when a new version is out, a "Restart" button appears in the sidebar.
 
-Your notes are in `%LOCALAPPDATA%\NetNote` (the database, images, and daily backups).
+Your notes are in `%LOCALAPPDATA%\NetNote` (the database, images, and daily backups). Set the `NETNOTE_DATA` environment variable to a folder to use that one instead (to try the app on a copy, or to keep your notes elsewhere).
 
 ## Build from source
 

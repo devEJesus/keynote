@@ -16,6 +16,7 @@
         MinWidth="600" MinHeight="400"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="48"
+        chrome:WindowDrawnDecorations.TitleBarDecorations="MinimizeButton, MaximizeButton, CloseButton"
         Background="{DynamicResource PageBackgroundBrush}"
         behaviors:MouseNavigation.BackCommand="{Binding GoBackCommand}"
         behaviors:MouseNavigation.ForwardCommand="{Binding GoForwardCommand}">
