@@ -537,17 +537,53 @@
             <Setter Property="Foreground" Value="{DynamicResource FormulaErrorBrush}" />
         </Style>
 
-        <!-- Drag handle in front of each block: hidden until the block is hovered -->
-        <Style Selector="TextBlock.dragHandle">
+        <!-- In front of each block, hidden until it is hovered: "+" (a block below) and the grip (drag it; click for its menu) -->
+        <Style Selector="Button.dragHandle, Button.plusHandle">
             <Setter Property="Opacity" Value="0" />
-            <Setter Property="Background" Value="Transparent" /> <!-- hit-testable between the dots -->
-            <Setter Property="Padding" Value="4,6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="3,4" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Width" Value="22" />
             <Setter Property="VerticalAlignment" Value="Top" />
-            <Setter Property="Cursor" Value="SizeAll" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
         </Style>
-        <Style Selector="Grid.blockRow:pointerover TextBlock.dragHandle">
+        <Style Selector="Button.dragHandle">
+            <Setter Property="Cursor" Value="SizeAll" />
+            <Setter Property="FontSize" Value="17" />
+        </Style>
+        <Style Selector="Grid.blockRow:pointerover Button.dragHandle, Grid.blockRow:pointerover Button.plusHandle">
             <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.dragHandle:pointerover /template/ ContentPresenter, Button.plusHandle:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+
+        <!-- Icon tile of a row in the "/" menu and the block menu -->
+        <Style Selector="Border.slashGlyph">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Background" Value="{DynamicResource SoftFillBrush}" />
+        </Style>
+        <Style Selector="Border.slashGlyph > TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.menuHeading">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="8,6,0,2" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
         </Style>
 
         <!-- Where a dragged block will land: a line above or below the block under the mouse -->
@@ -758,7 +794,8 @@
                 <KeyBinding Gesture="Tab" Command="{Binding IndentSelectedCommand}" />
                 <KeyBinding Gesture="Shift+Tab" Command="{Binding OutdentSelectedCommand}" />
             </Border.KeyBindings>
-            <ItemsControl ItemsSource="{Binding Blocks}"
+            <!-- Not clipped: the "+" and the grip of each block are drawn in the page margin, left of the list -->
+            <ItemsControl ItemsSource="{Binding Blocks}" ClipToBounds="False"
                           behaviors:ShiftClickSelect.Handler="{Binding}"
                           behaviors:BlockDragDrop.Handler="{Binding}"
                           behaviors:ScrollRequest.Index="{Binding ScrollRequest, Mode=TwoWay}">
@@ -773,7 +810,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:BlockViewModel">
                         <!-- The negative margin puts the handle in the page margin, so the text stays aligned with the title -->
-                        <Grid Classes="blockRow" ColumnDefinitions="24,Auto,*" Margin="-24,0,0,0" Background="Transparent"
+                        <Grid Classes="blockRow" ColumnDefinitions="48,Auto,*" Margin="-48,0,0,0" Background="Transparent"
                               Classes.findMatch="{Binding IsFindMatch}"
                               Classes.selected="{Binding IsSelected}"
                               IsVisible="{Binding !IsHidden}">
@@ -781,9 +818,35 @@
                             <Border Grid.Column="2" Classes="dropLine" VerticalAlignment="Top" />
                             <Border Grid.Column="2" Classes="dropLine" VerticalAlignment="Bottom" />
 
-                            <!-- Drag handle: shows on hover -->
-                            <TextBlock Grid.Column="0" Classes="dragHandle" Text="&#x283F;"
-                                       ToolTip.Tip="Drag to move" />
+                            <!-- On hover: "+" adds a block below; the grip drags the block, and a click on it opens its menu -->
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Classes="plusHandle" Command="{Binding AddBelowCommand}" ToolTip.Tip="Add a block below">
+                                    <TextBlock Classes="icon" Text="&#xE710;" FontSize="14" />
+                                </Button>
+                                <Button Classes="dragHandle" ToolTip.Tip="Drag to move, click for options">
+                                    <TextBlock Text="&#x283F;" />
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                            <MenuItem Header="Turn into" ItemsSource="{Binding TurnIntoItems}">
+                                                <MenuItem.Styles>
+                                                    <Style Selector="MenuItem" x:DataType="vm:BlockMenuItemViewModel">
+                                                        <Setter Property="Header" Value="{Binding Label}" />
+                                                        <Setter Property="Command" Value="{Binding ChooseCommand}" />
+                                                        <Setter Property="IsChecked" Value="{Binding IsCurrent, Mode=OneWay}" />
+                                                        <Setter Property="ToggleType" Value="CheckBox" />
+                                                    </Style>
+                                                </MenuItem.Styles>
+                                            </MenuItem>
+                                            <Separator />
+                                            <MenuItem Header="Duplicate" Command="{Binding DuplicateCommand}" />
+                                            <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
+                                            <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
+                                            <Separator />
+                                            <MenuItem Header="Delete" Command="{Binding RemoveCommand}" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
 
                             <!-- Nesting: blank space, 24 px per level -->
                             <Border Grid.Column="1" Width="{Binding IndentWidth}" />
@@ -1368,12 +1431,17 @@
                                                                                                     <Button Classes="slashItem"
                                                                                                             Classes.highlighted="{Binding IsHighlighted}"
                                                                                                             Command="{Binding ApplyCommand}">
-                                                                                                        <StackPanel>
-                                                                                                            <TextBlock Text="{Binding Label}" />
-                                                                                                            <TextBlock Text="{Binding Description}"
-                                                                                                                       FontSize="12"
-                                                                                                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-                                                                                                        </StackPanel>
+                                                                                                        <DockPanel>
+                                                                                                            <Border DockPanel.Dock="Left" Classes="slashGlyph">
+                                                                                                                <TextBlock Text="{Binding Glyph}" />
+                                                                                                            </Border>
+                                                                                                            <StackPanel VerticalAlignment="Center">
+                                                                                                                <TextBlock Text="{Binding Label}" />
+                                                                                                                <TextBlock Text="{Binding Description}"
+                                                                                                                           FontSize="12"
+                                                                                                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                                                                            </StackPanel>
+                                                                                                        </DockPanel>
                                                                                                     </Button>
                                                                                                 </DataTemplate>
                                                                                             </ItemsControl.ItemTemplate>

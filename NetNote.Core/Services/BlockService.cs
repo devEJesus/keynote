@@ -252,6 +252,42 @@ public sealed class BlockService(
         await CopyLevelAsync(null);
     }
 
+    /// <summary>
+    /// Copies a block and everything nested in it, right after the block at the same level: new ids, same type, text and props
+    /// (images point at the same stored file). Returns the copies, the copy of the block first and parents before their children.
+    /// </summary>
+    public async Task<IReadOnlyList<Block>> DuplicateAsync(Guid id, CancellationToken ct = default)
+    {
+        var source = await GetExistingAsync(id, ct);
+        var subtree = await blocks.GetSubtreeAsync(id, ct);
+        var children = subtree.ToLookup(b => b.ParentBlockId);
+        var nextKey = await blocks.GetNextSortKeyAsync(source.PageId, source.ParentBlockId, source.SortKey, ct);
+        var now = clock.UtcNow;
+        var copies = new List<Block>();
+
+        async Task CopyAsync(Block original, Guid? parentId, string sortKey)
+        {
+            var copy = original with
+            {
+                Id = Guid.CreateVersion7(),
+                ParentBlockId = parentId,
+                SortKey = sortKey,
+                DeviceId = device.Id,
+                CreatedAt = now,
+                UpdatedAt = now,
+                DeletedAt = null
+            };
+            copies.Add(copy);
+            await blocks.InsertAsync(copy, ct);
+
+            foreach (var child in children[original.Id])
+                await CopyAsync(child, copy.Id, child.SortKey); // nested blocks keep their order among themselves
+        }
+
+        await CopyAsync(source, source.ParentBlockId, SortKey.Between(source.SortKey, nextKey));
+        return copies;
+    }
+
     /// <summary>Sets a code block's language (null = plain text) and returns the saved version.</summary>
     public async Task<Block> SetCodeLanguageAsync(Guid id, string? language, CancellationToken ct = default)
     {

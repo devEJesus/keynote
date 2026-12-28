@@ -1021,6 +1021,36 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         SlashItems.Clear();
     }
 
+    // ---------- The block's menu (the grip) and the "+" ----------
+
+    private IReadOnlyList<BlockMenuItemViewModel>? _turnIntoItems;
+
+    /// <summary>The types the menu can turn this block into (built when the menu is first opened).</summary>
+    public IReadOnlyList<BlockMenuItemViewModel> TurnIntoItems =>
+        _turnIntoItems ??= SlashCommand.TurnInto.Select(c => new BlockMenuItemViewModel(c, this)).ToList();
+
+    /// <summary>Changes the type and keeps the text ("Turn into" in the menu).</summary>
+    [RelayCommand]
+    private async Task TurnIntoAsync(SlashCommand command)
+    {
+        _editor.EndTyping();
+        var before = CaptureState();
+        await ChangeTypeAsync(command.Type, command.HeadingLevel, before);
+    }
+
+    [RelayCommand]
+    private Task DuplicateAsync() => _editor.DuplicateBlockAsync(this);
+
+    /// <summary>The "+": a new empty block below, with the "/" menu open to choose what it is.</summary>
+    [RelayCommand]
+    private Task AddBelowAsync() => _editor.AddBelowAsync(this);
+
+    [RelayCommand]
+    private void MoveUp() => _editor.MoveBlockCommand.Execute(new PageEditorViewModel.BlockMove(this, -1, 0));
+
+    [RelayCommand]
+    private void MoveDown() => _editor.MoveBlockCommand.Execute(new PageEditorViewModel.BlockMove(this, +1, 0));
+
     [RelayCommand]
     private async Task ApplySlashCommandAsync(SlashCommand command)
     {

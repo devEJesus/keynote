@@ -1366,6 +1366,31 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
             });
     });
 
+    /// <summary>A copy of a block (and what's nested in it) right below it, as one undo step.</summary>
+    internal Task DuplicateBlockAsync(BlockViewModel block) => RunBusyAsync(async () =>
+    {
+        EndTyping();
+        await block.FlushAsync(); // what was just typed is part of the copy
+
+        var saved = await Task.Run(() => _blocks.DuplicateAsync(block.Id));
+        var created = saved.Select(b => new BlockViewModel(_blocks, this, b)).ToList();
+        foreach (var viewModel in created)
+            Blocks.Add(viewModel); // SyncOrderAsync puts them in place, nested as saved
+        await SyncOrderAsync();
+
+        RecordRemovable(created.Where(b => created.All(other => other.Id != b.ParentId)).ToList());
+        created[0].RequestFocus();
+    });
+
+    /// <summary>The "+" beside a block: an empty block below it, with "/" typed so the menu offers the types.</summary>
+    internal Task AddBelowAsync(BlockViewModel block) => RunBusyAsync(async () =>
+    {
+        var newBlock = await CreateBelowAsync(block, BlockType.Paragraph);
+        Insert(newBlock, IndexBelow(block), focus: true);
+        newBlock.Content = "/"; // as if typed: opens the "/" menu
+        newBlock.RequestFocus();
+    });
+
     /// <summary>Adds an empty paragraph right below a block, by default with the cursor in it.</summary>
     internal async Task InsertParagraphAfterAsync(BlockViewModel block, bool focus = true)
     {
