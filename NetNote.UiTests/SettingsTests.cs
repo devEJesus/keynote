@@ -34,6 +34,45 @@ public class SettingsTests
     }
 
     [AvaloniaFact]
+    public async Task Graphics_DefaultsToLight_AndTheChoiceIsSaved_ForTheNextStart()
+    {
+        await using var app = await AppUnderTest.StartAsync();
+        await app.PressAsync(Key.OemComma, RawInputModifiers.Control);
+        await app.WaitUntilAsync(() => app.Main.ShowsSettings);
+        await app.SettleAsync();
+
+        var settings = app.Main.Settings;
+        Assert.Equal(GraphicsMode.Light, (GraphicsMode)settings.SelectedGraphics.Value); // the lean way is the default
+        Assert.Contains(app.Window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Graphics" && t.IsEffectivelyVisible);
+
+        settings.SelectedGraphics = settings.GraphicsModes.First(g => (GraphicsMode)g.Value == GraphicsMode.Smooth);
+
+        var store = (ISettingsStore)app.Services.GetService(typeof(ISettingsStore))!;
+        await app.WaitUntilAsync(() => store.Current.Graphics == GraphicsMode.Smooth);
+    }
+
+    [Fact]
+    public void ASettingsFileWithoutGraphics_MeansLight()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"netnote-settings-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """{ "Accent": "Green" }""");
+            Assert.Equal(GraphicsMode.Light, new JsonSettingsStore(path).Current.Graphics);
+
+            File.WriteAllText(path, """{ "Graphics": "Smooth" }""");
+            Assert.Equal(GraphicsMode.Smooth, new JsonSettingsStore(path).Current.Graphics);
+
+            File.WriteAllText(path, "{ not json");
+            Assert.Equal(GraphicsMode.Light, new JsonSettingsStore(path).Current.Graphics);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task ContentColour_CalmOrVivid_ChangesTheToneColours()
     {
         await using var app = await AppUnderTest.StartAsync();

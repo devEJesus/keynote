@@ -30,9 +30,7 @@ public partial class App : Application
     {
         // Where the notes live: "NetNote" in the user's local app data, or the folder named by NETNOTE_DATA
         // (to try the app on a copy of the notes, or to keep them somewhere else)
-        var appFolder = Environment.GetEnvironmentVariable("NETNOTE_DATA") is { Length: > 0 } custom
-            ? Path.GetFullPath(custom)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetNote");
+        var appFolder = AppFolder.Path;
         var dbPath = Path.Combine(appFolder, "netnote.db");
 
         var services = new ServiceCollection();

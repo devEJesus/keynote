@@ -25,6 +25,12 @@ public enum StartView { LastPage, Today, Projects }
 
 public enum BackupFrequency { Daily, Weekly, Off }
 
+/// <summary>
+/// How the window is drawn. Light: by the processor: far less memory (the graphics card's drivers are not loaded), starts sooner.
+/// Smooth: by the graphics card (ANGLE): a little smoother on very large or high-resolution screens. Needs a restart.
+/// </summary>
+public enum GraphicsMode { Light, Smooth }
+
 /// <summary>Per-device preferences, kept in settings.json (not in the database: they're not synced).</summary>
 public sealed record AppSettings
 {
@@ -45,6 +51,9 @@ public sealed record AppSettings
     public StartView StartWith { get; init; } = StartView.LastPage;
 
     public BackupFrequency Backups { get; init; } = BackupFrequency.Daily;
+
+    /// <summary>How the window is drawn; read when the app starts.</summary>
+    public GraphicsMode Graphics { get; init; } = GraphicsMode.Light;
 
     /// <summary>Minutes without keys or mouse after which a running timer asks about the time away when you're back; 0 = never.</summary>
     public int IdleMinutes { get; init; } = 10;

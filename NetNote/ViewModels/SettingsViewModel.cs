@@ -72,6 +72,11 @@ public partial class SettingsViewModel : ViewModelBase
         new(BackupFrequency.Daily, "Daily"), new(BackupFrequency.Weekly, "Weekly"), new(BackupFrequency.Off, "Off")
     ];
 
+    public IReadOnlyList<Choice> GraphicsModes { get; } =
+    [
+        new(GraphicsMode.Light, "Light"), new(GraphicsMode.Smooth, "Smooth")
+    ];
+
     [ObservableProperty] public partial Choice SelectedTheme { get; set; }
     [ObservableProperty] public partial Choice SelectedPreset { get; set; }
     [ObservableProperty] public partial Choice SelectedAccent { get; set; }
@@ -81,6 +86,7 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial Choice SelectedStartView { get; set; }
     [ObservableProperty] public partial Choice SelectedBackupFrequency { get; set; }
     [ObservableProperty] public partial Choice SelectedIdle { get; set; }
+    [ObservableProperty] public partial Choice SelectedGraphics { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TextSizeLabel))]
@@ -122,6 +128,7 @@ public partial class SettingsViewModel : ViewModelBase
         SelectedStartView = Find(StartViews, s.StartWith);
         SelectedBackupFrequency = Find(BackupFrequencies, s.Backups);
         SelectedIdle = Find(IdleChoices, s.IdleMinutes);
+        SelectedGraphics = Find(GraphicsModes, s.Graphics);
         TextSize = s.TextSize;
         BackupsToKeep = s.BackupsToKeep;
         _loading = false;
@@ -157,6 +164,7 @@ public partial class SettingsViewModel : ViewModelBase
         StartWith = (StartView)SelectedStartView.Value,
         Backups = (BackupFrequency)SelectedBackupFrequency.Value,
         IdleMinutes = (int)SelectedIdle.Value,
+        Graphics = (GraphicsMode)SelectedGraphics.Value,
         TextSize = Math.Round(TextSize),
         BackupsToKeep = (int)Math.Clamp(BackupsToKeep, 1, 365)
     };
@@ -171,6 +179,7 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnSelectedStartViewChanged(Choice value) => Changed();
     partial void OnSelectedBackupFrequencyChanged(Choice value) => Changed();
     partial void OnSelectedIdleChanged(Choice value) => Changed();
+    partial void OnSelectedGraphicsChanged(Choice value) => Changed();
     partial void OnTextSizeChanged(double value) => Changed();
     partial void OnBackupsToKeepChanged(decimal value) => Changed();
 
@@ -181,7 +190,8 @@ public partial class SettingsViewModel : ViewModelBase
         // A ListBox briefly has no selection while its items change: ignore that, and changes while loading
         if (_loading || SelectedTheme is null || SelectedPreset is null || SelectedAccent is null || SelectedFont is null
             || SelectedContentStyle is null
-            || SelectedWidth is null || SelectedStartView is null || SelectedBackupFrequency is null || SelectedIdle is null)
+            || SelectedWidth is null || SelectedStartView is null || SelectedBackupFrequency is null || SelectedIdle is null
+            || SelectedGraphics is null)
             return;
 
         var updated = Current;

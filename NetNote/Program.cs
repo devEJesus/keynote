@@ -1,5 +1,7 @@
 using Avalonia;
 using System;
+using System.IO;
+using NetNote.Settings;
 using Velopack;
 
 namespace NetNote;
@@ -23,9 +25,17 @@ sealed class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .With(new Win32PlatformOptions { RenderingMode = RenderingModes() })
 #if DEBUG
             .WithDeveloperTools()
 #endif
             .WithInterFont()
             .LogToTrace();
+
+    // The window is drawn by the processor ("Light": about 100 MB less memory, a faster start) unless the setting says the graphics
+    // card should do it. The settings file is read here, before Avalonia starts; a missing or broken file means the default
+    private static Win32RenderingMode[] RenderingModes() =>
+        new JsonSettingsStore(Path.Combine(AppFolder.Path, "settings.json")).Current.Graphics == GraphicsMode.Smooth
+            ? [Win32RenderingMode.AngleEgl, Win32RenderingMode.Software]
+            : [Win32RenderingMode.Software];
 }
