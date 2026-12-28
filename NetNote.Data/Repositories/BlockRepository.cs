@@ -141,6 +141,10 @@ public sealed class BlockRepository(ISqliteConnectionFactory connectionFactory) 
             UNION
             SELECT json_extract(value, '$.source') FROM change_log
             WHERE entity = 'block' AND field = 'props' AND json_valid(value) AND json_extract(value, '$.source') IS NOT NULL
+            UNION
+            SELECT substr(cover, 7) FROM pages WHERE cover LIKE 'image:%'
+            UNION
+            SELECT substr(value, 7) FROM change_log WHERE entity = 'page' AND field = 'cover' AND value LIKE 'image:%'
             """).ConfigureAwait(false);
 
         return names.ToHashSet(StringComparer.OrdinalIgnoreCase);

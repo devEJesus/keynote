@@ -18,7 +18,7 @@ public sealed class BlockService(
     public const int MaxTableColumns = 20;
 
     // Formats the image block accepts (the ones the UI can display)
-    private static readonly HashSet<string> ImageExtensions =
+    internal static readonly HashSet<string> ImageExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp" };
 
     /// <summary>All non-deleted blocks of a page, ordered by sort key.

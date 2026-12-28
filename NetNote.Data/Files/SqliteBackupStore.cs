@@ -61,6 +61,19 @@ public sealed class SqliteBackupStore(ISqliteConnectionFactory connectionFactory
                 WHERE entity = 'block' AND field = 'props' AND json_valid(value) AND json_extract(value, '$.source') IS NOT NULL
                 """).ConfigureAwait(false);
             names.UnionWith(sources);
+
+            // Covers (pictures). A backup made before covers existed has no such column: nothing to find there
+            var hasCovers = await connection.ExecuteScalarAsync<long>(
+                "SELECT count(*) FROM pragma_table_info('pages') WHERE name = 'cover'").ConfigureAwait(false) > 0;
+            if (hasCovers)
+            {
+                names.UnionWith(await connection.QueryAsync<string>(
+                    """
+                    SELECT substr(cover, 7) FROM pages WHERE cover LIKE 'image:%'
+                    UNION
+                    SELECT substr(value, 7) FROM change_log WHERE entity = 'page' AND field = 'cover' AND value LIKE 'image:%'
+                    """).ConfigureAwait(false));
+            }
         }
 
         return names;

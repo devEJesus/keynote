@@ -6,7 +6,8 @@ using SortKey = NetNote.Core.Ordering.SortKey;
 
 namespace NetNote.Core.Services;
 
-public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo device) 
+public sealed class PageService(
+    IPageRepository pages, IClock clock, IDeviceInfo device, IFileStore files, IImageCompressor images)
 {
     public async Task<Page?> CreateAsync(string? title, Guid? parentId)
     {
@@ -165,6 +166,38 @@ public sealed class PageService(IPageRepository pages, IClock clock, IDeviceInfo
         var page = await GetExistingAsync(id, ct);
         return await SaveAsync(page, page with { Icon = icon }, ct);
     }
+
+    // ---------- Cover ----------
+
+    /// <summary>
+    /// Sets the page's cover: a gradient (<see cref="Covers.Gradient"/>), an image already stored (<see cref="Covers.Image"/>), or
+    /// null for none. Returns the saved page.
+    /// </summary>
+    public async Task<Page> SetCoverAsync(Guid id, string? cover, CancellationToken ct = default)
+    {
+        cover = string.IsNullOrWhiteSpace(cover) ? null : cover.Trim();
+        if (cover is not null && !Covers.IsValid(cover))
+            throw new ArgumentException("Not a cover this app can show.", nameof(cover));
+
+        var page = await GetExistingAsync(id, ct);
+        return await SaveAsync(page, page with { Cover = cover }, ct);
+    }
+
+    /// <summary>A picture from a file as the page's cover: compressed and stored like an image block's. Returns the saved page.</summary>
+    public async Task<Page> SetCoverImageAsync(Guid id, string sourceFilePath, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceFilePath);
+        if (!BlockService.ImageExtensions.Contains(Path.GetExtension(sourceFilePath)))
+            throw new InvalidOperationException($"Unsupported image format: {Path.GetFileName(sourceFilePath)}.");
+
+        // The old picture is kept (the history may still refer to it); the cleanup removes it once nothing does
+        var image = await images.CompressAsync(sourceFilePath, ct);
+        var stored = await files.SaveAsync(image.Data, image.Extension, ct);
+        return await SetCoverAsync(id, Covers.Image(stored), ct);
+    }
+
+    /// <summary>Full path of a stored cover picture.</summary>
+    public string GetFilePath(string storedName) => files.GetFullPath(storedName);
 
     public async Task<Page> SetFavoriteAsync(Guid id, bool isFavorite, CancellationToken ct = default)
     {

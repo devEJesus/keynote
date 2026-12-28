@@ -41,6 +41,8 @@ public sealed class TemplateService(PageService pages, BlockService blocks)
         var copy = (await pages.CreateAsync(title ?? source.Title, parentId))!;
         if (source.Icon is not null)
             copy = await pages.SetIconAsync(copy.Id, source.Icon, ct);
+        if (source.Cover is not null)
+            copy = await pages.SetCoverAsync(copy.Id, source.Cover, ct); // the same picture file: files are never changed
 
         await blocks.CopyBlocksAsync(sourceId, copy.Id, ct);
         return copy;

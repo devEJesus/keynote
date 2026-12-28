@@ -167,6 +167,11 @@ internal static class Migrations
         // 9: a note on a time entry: what was done in that period
         """
         ALTER TABLE time_entries ADD COLUMN note TEXT NULL;
+        """,
+
+        // 10: a page's cover: "gradient:<name>" or "image:<stored file>"
+        """
+        ALTER TABLE pages ADD COLUMN cover TEXT NULL;
         """
     ];
 }

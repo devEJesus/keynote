@@ -14,7 +14,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
     private const string SelectColumns = """
         id AS Id, parent_id AS ParentId, title AS Title, sort_key AS SortKey,
         device_id AS DeviceId, created_at AS CreatedAt, updated_at AS UpdatedAt,
-        deleted_at AS DeletedAt, icon AS Icon, is_favorite AS IsFavorite
+        deleted_at AS DeletedAt, icon AS Icon, is_favorite AS IsFavorite, cover AS Cover
         """;
 
     // ---------- Reads ----------
@@ -220,13 +220,13 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
 
         await connection.ExecuteAsync(
             """
-            INSERT INTO pages (id, parent_id, title, sort_key, created_at, updated_at, deleted_at, device_id, icon, is_favorite)
-            VALUES (@Id, @ParentId, @Title, @SortKey, @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId, @Icon, @IsFavorite)
+            INSERT INTO pages (id, parent_id, title, sort_key, created_at, updated_at, deleted_at, device_id, icon, is_favorite, cover)
+            VALUES (@Id, @ParentId, @Title, @SortKey, @CreatedAt, @UpdatedAt, @DeletedAt, @DeviceId, @Icon, @IsFavorite, @Cover)
             """,
             new
             {
                 page.Id, page.ParentId, page.Title, page.SortKey, page.CreatedAt, page.UpdatedAt, page.DeletedAt, page.DeviceId,
-                page.Icon, page.IsFavorite, ct
+                page.Icon, page.IsFavorite, page.Cover, ct
             },
             transaction).ConfigureAwait(false);
 
@@ -239,7 +239,8 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             ("created_at", page.CreatedAt),
             ("deleted_at", page.DeletedAt),
             ("icon", page.Icon),
-            ("is_favorite", page.IsFavorite ? 1 : 0)
+            ("is_favorite", page.IsFavorite ? 1 : 0),
+            ("cover", page.Cover)
         };
         await ChangeLog.WriteAsync(connection, transaction, Entity, page.Id, changes, page.UpdatedAt, page.DeviceId, ct).ConfigureAwait(false);
 
@@ -264,13 +265,13 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
             UPDATE pages
             SET parent_id = @ParentId, title = @Title, sort_key = @SortKey,
                 updated_at = @UpdatedAt, deleted_at = @DeletedAt, device_id = @DeviceId,
-                icon = @Icon, is_favorite = @IsFavorite
+                icon = @Icon, is_favorite = @IsFavorite, cover = @Cover
             WHERE id = @Id
             """,
             new
             {
                 page.Id, page.ParentId, page.Title, page.SortKey, page.CreatedAt, page.UpdatedAt, page.DeletedAt, page.DeviceId,
-                page.Icon, page.IsFavorite, ct
+                page.Icon, page.IsFavorite, page.Cover, ct
             },
             transaction).ConfigureAwait(false);
 
@@ -298,6 +299,7 @@ public sealed class PageRepository(ISqliteConnectionFactory connectionFactory) :
         if (before.DeletedAt != after.DeletedAt) yield return ("deleted_at", after.DeletedAt);
         if (before.Icon != after.Icon)           yield return ("icon", after.Icon);
         if (before.IsFavorite != after.IsFavorite) yield return ("is_favorite", after.IsFavorite ? 1 : 0);
+        if (before.Cover != after.Cover)         yield return ("cover", after.Cover);
         // updated_at and device_id describe the change itself; they go in the log's ts/device_id
     }
 }
