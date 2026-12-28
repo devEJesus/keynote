@@ -94,3 +94,24 @@ public sealed class FakeUpdates : NetNote.Updates.IUpdateService
     public void InstallAndRestart() => Installed = true;
     public void InstallOnExit() => Installed = true;
 }
+
+/// <summary>The global hotkey, pressed by the test instead of the keyboard.</summary>
+public sealed class FakeHotkey : IGlobalHotkey
+{
+    public event Action? Pressed;
+
+    /// <summary>What registering answers (false: another program has the combination).</summary>
+    public bool CanRegister { get; set; } = true;
+    public bool IsRegistered { get; private set; }
+    public int Registrations { get; private set; }
+
+    public bool Register(Avalonia.Controls.Window window)
+    {
+        Registrations++;
+        return IsRegistered = CanRegister;
+    }
+
+    public void Unregister() => IsRegistered = false;
+    public void Press() => Pressed?.Invoke();
+    public void Dispose() => Unregister();
+}

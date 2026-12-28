@@ -336,6 +336,19 @@
                 </DockPanel>
             </Border>
 
+            <!-- ============ Quick capture ============ -->
+            <TextBlock Classes="heading" Text="QUICK NOTE" />
+            <Border Classes="card">
+                <DockPanel Classes="setting">
+                    <ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Settings.QuickCaptureOn, Mode=TwoWay}"
+                                  OnContent="" OffContent="" VerticalAlignment="Center" />
+                    <StackPanel Classes="label">
+                        <TextBlock Classes="name" Text="Quick note from anywhere" />
+                        <TextBlock Classes="explain" Text="{Binding Settings.QuickCaptureStatus}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- ============ Timer ============ -->
             <TextBlock Classes="heading" Text="TIMER" />
             <Border Classes="card">

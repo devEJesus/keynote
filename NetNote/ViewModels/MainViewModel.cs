@@ -118,6 +118,16 @@ public partial class MainViewModel : ViewModelBase
     public SidebarViewModel Sidebar { get; }
     public SearchViewModel Search { get; }
     public SettingsViewModel Settings { get; }
+
+    /// <summary>A note was added to a page from outside (quick capture): if that page is open, it shows it.</summary>
+    public async Task ShowCapturedNoteAsync(Page page)
+    {
+        if (Editor is not { } editor || editor.Page.Id != page.Id)
+            return;
+
+        await editor.FlushAsync(); // what is being typed there is saved first, then the page is read again
+        await editor.LoadCommand.ExecuteAsync(null);
+    }
     public ShortcutsViewModel Shortcuts { get; } = new();
 
     /// <summary>Editor for the selected page; null when nothing is selected.</summary>

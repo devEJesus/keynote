@@ -88,6 +88,14 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial Choice SelectedIdle { get; set; }
     [ObservableProperty] public partial Choice SelectedGraphics { get; set; }
 
+    private readonly IQuickCapture? _quickCapture;
+
+    /// <summary>Ctrl+Alt+Space opens the quick note box from any program.</summary>
+    [ObservableProperty] public partial bool QuickCaptureOn { get; set; } = true;
+
+    /// <summary>The shortcut, or why it isn't working.</summary>
+    [ObservableProperty] public partial string QuickCaptureStatus { get; private set; } = "";
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TextSizeLabel))]
     public partial double TextSize { get; set; }
@@ -106,8 +114,10 @@ public partial class SettingsViewModel : ViewModelBase
     public double MaxTextSize => AppSettings.MaxTextSize;
 
     public SettingsViewModel(
-        ISettingsStore settings, IThemeService theme, ExportService export, BackupService backup, IDialogService dialogs)
+        ISettingsStore settings, IThemeService theme, ExportService export, BackupService backup, IDialogService dialogs,
+        IQuickCapture? quickCapture = null)
     {
+        _quickCapture = quickCapture;
         _settings = settings;
         _theme = theme;
         _export = export;
@@ -129,6 +139,8 @@ public partial class SettingsViewModel : ViewModelBase
         SelectedBackupFrequency = Find(BackupFrequencies, s.Backups);
         SelectedIdle = Find(IdleChoices, s.IdleMinutes);
         SelectedGraphics = Find(GraphicsModes, s.Graphics);
+        QuickCaptureOn = s.QuickCapture;
+        QuickCaptureStatus = _quickCapture?.Status ?? "";
         TextSize = s.TextSize;
         BackupsToKeep = s.BackupsToKeep;
         _loading = false;
@@ -165,6 +177,7 @@ public partial class SettingsViewModel : ViewModelBase
         Backups = (BackupFrequency)SelectedBackupFrequency.Value,
         IdleMinutes = (int)SelectedIdle.Value,
         Graphics = (GraphicsMode)SelectedGraphics.Value,
+        QuickCapture = QuickCaptureOn,
         TextSize = Math.Round(TextSize),
         BackupsToKeep = (int)Math.Clamp(BackupsToKeep, 1, 365)
     };
@@ -180,6 +193,16 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnSelectedBackupFrequencyChanged(Choice value) => Changed();
     partial void OnSelectedIdleChanged(Choice value) => Changed();
     partial void OnSelectedGraphicsChanged(Choice value) => Changed();
+
+    partial void OnQuickCaptureOnChanged(bool value)
+    {
+        if (_loading)
+            return;
+
+        _quickCapture?.SetEnabled(value); // starts or stops listening at once
+        QuickCaptureStatus = _quickCapture?.Status ?? "";
+        Changed();
+    }
     partial void OnTextSizeChanged(double value) => Changed();
     partial void OnBackupsToKeepChanged(decimal value) => Changed();
 

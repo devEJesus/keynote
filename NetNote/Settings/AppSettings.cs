@@ -52,6 +52,9 @@ public sealed record AppSettings
 
     public BackupFrequency Backups { get; init; } = BackupFrequency.Daily;
 
+    /// <summary>Ctrl+Alt+Space anywhere opens a small box to jot a note into today's page (while NetNote is running).</summary>
+    public bool QuickCapture { get; init; } = true;
+
     /// <summary>How the window is drawn; read when the app starts.</summary>
     public GraphicsMode Graphics { get; init; } = GraphicsMode.Light;
 

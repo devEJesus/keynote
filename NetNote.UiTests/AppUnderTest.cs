@@ -29,6 +29,7 @@ public sealed class AppUnderTest : IAsyncDisposable
 
     /// <summary>How long the person has been away from the computer, as the timer sees it.</summary>
     public FakeIdle Idle { get; } = new();
+    public FakeHotkey Hotkey { get; } = new();
 
     private readonly ServiceProvider _viewModels;
 
@@ -49,7 +50,7 @@ public sealed class AppUnderTest : IAsyncDisposable
                  {
                      typeof(PageService), typeof(BlockService), typeof(SearchService), typeof(ExportService),
                      typeof(BackupService), typeof(TemplateService), typeof(ImportService), typeof(HistoryService),
-                     typeof(TimeService), typeof(TaskService), typeof(ProjectService), typeof(IClock)
+                     typeof(TimeService), typeof(TaskService), typeof(ProjectService), typeof(QuickCaptureService), typeof(IClock)
                  })
             services.AddSingleton(type, db.Services.GetRequiredService(type));
         services.AddSingleton<IDialogService>(Dialogs);
@@ -58,6 +59,9 @@ public sealed class AppUnderTest : IAsyncDisposable
         services.AddSingleton<IThemeService, FakeTheme>();
         services.AddTransient<SettingsViewModel>();
         services.AddSingleton<IIdleSource>(Idle);
+        services.AddSingleton<IGlobalHotkey>(Hotkey);
+        services.AddSingleton<QuickCaptureCoordinator>();
+        services.AddSingleton<IQuickCapture>(sp => sp.GetRequiredService<QuickCaptureCoordinator>());
         services.AddSingleton<TimeTrackerViewModel>();
         services.AddSingleton<NetNote.Updates.IUpdateService, FakeUpdates>();
         services.AddSingleton<UpdatesViewModel>();

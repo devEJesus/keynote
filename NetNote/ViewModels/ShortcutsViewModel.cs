@@ -62,6 +62,7 @@ public partial class ShortcutsViewModel : ViewModelBase
         [
             new("Ctrl+K", "Search (empty: recent pages)"),
             new("Ctrl+D", "Today's page in the Journal"),
+            new("Ctrl+Alt+Space", "Quick note into today's page, from any program (Settings > Quick note)"),
             new("Ctrl+T", "Tasks: every to-do, by due date"),
             new("Ctrl+P", "Projects: each project and where it stands"),
             new("Ctrl+,", "Settings"),

@@ -50,6 +50,7 @@ public partial class App : Application
         services.AddSingleton<TimeService>();
         services.AddSingleton<TaskService>();
         services.AddSingleton<ProjectService>();
+        services.AddSingleton<QuickCaptureService>();
         services.AddSingleton<IImageCompressor, SkiaImageCompressor>();
         services.AddSingleton<IDialogService, DialogService>();
         services.AddSingleton<IClipboardService, ClipboardService>();
@@ -57,6 +58,9 @@ public partial class App : Application
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddTransient<SettingsViewModel>();
         services.AddSingleton<IIdleSource>(OperatingSystem.IsWindows() ? new WindowsIdleSource() : new NoIdleSource());
+        services.AddSingleton<IGlobalHotkey>(OperatingSystem.IsWindows() ? new WindowsGlobalHotkey() : new NoGlobalHotkey());
+        services.AddSingleton<QuickCaptureCoordinator>();
+        services.AddSingleton<IQuickCapture>(sp => sp.GetRequiredService<QuickCaptureCoordinator>());
         services.AddSingleton<TimeTrackerViewModel>();
         services.AddSingleton<NetNote.Updates.IUpdateService, NetNote.Updates.VelopackUpdateService>();
         services.AddSingleton<UpdatesViewModel>();
@@ -88,6 +92,11 @@ public partial class App : Application
             WindowLayout.Restore(mainWindow, settings.Current); // size, position, sidebar width
             mainWindow.Closing += (_, e) => OnMainWindowClosing(mainWindow, mainViewModel, e);
             desktop.MainWindow = mainWindow;
+
+            // Quick note: Ctrl+Alt+Space anywhere (needs the window's handle, so once it is open)
+            var quickCapture = Services.GetRequiredService<QuickCaptureCoordinator>();
+            quickCapture.Captured += page => _ = mainViewModel.ShowCapturedNoteAsync(page);
+            mainWindow.Opened += (_, _) => quickCapture.Attach(mainWindow, settings.Current.QuickCapture);
 
             // Load the page tree and reopen the last page; the window shows immediately and fills in when ready
             mainViewModel.StartWith = settings.Current.StartWith;

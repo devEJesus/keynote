@@ -59,6 +59,7 @@ public sealed class TestDatabase : IAsyncDisposable
         services.AddSingleton<TimeService>();
         services.AddSingleton<TaskService>();
         services.AddSingleton<ProjectService>();
+        services.AddSingleton<QuickCaptureService>();
         Services = services.BuildServiceProvider();
     }
 
