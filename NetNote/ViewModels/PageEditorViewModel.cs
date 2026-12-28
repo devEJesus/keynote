@@ -55,6 +55,26 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     /// <summary>Set to focus the title (see FocusRequest).</summary>
     [ObservableProperty] public partial int? TitleFocusCaret { get; set; }
 
+    // ---------- Cover ----------
+
+    private IReadOnlyList<CoverChoiceViewModel>? _coverChoices;
+
+    /// <summary>The gradients to choose from (built when the picker is first opened).</summary>
+    public IReadOnlyList<CoverChoiceViewModel> CoverChoices =>
+        _coverChoices ??= Core.Models.Covers.Presets.Select(p => new CoverChoiceViewModel(p, Page)).ToList();
+
+    /// <summary>A picture from a file as the cover. The file is copied (and reduced) into the app's own storage.</summary>
+    [RelayCommand]
+    private async Task ChooseCoverImageAsync()
+    {
+        var path = await Dialogs.PickImageAsync();
+        if (path is null)
+            return; // cancelled
+
+        var saved = await Task.Run(() => _pages.SetCoverImageAsync(Page.Id, path));
+        Page.Cover = saved.Cover;
+    }
+
     /// <summary>Keys in the title box: Enter / Down go to the first block.</summary>
     public IBlockKeyHandler TitleKeys { get; }
 

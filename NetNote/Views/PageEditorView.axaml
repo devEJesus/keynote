@@ -149,6 +149,27 @@
             <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
         </Style>
 
+        <!-- The cover: a gradient or a picture across the top of the page; the icon sits half over it -->
+        <Style Selector="Border.cover">
+            <Setter Property="Background" Value="{DynamicResource SoftFillBrush}" />
+        </Style>
+        <Style Selector="StackPanel.pageHeader.covered">
+            <Setter Property="Margin" Value="0,-72,0,0" />
+        </Style>
+        <Style Selector="Button.coverButton">
+            <Setter Property="Background" Value="#66000000" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Opacity" Value="0.85" />
+        </Style>
+        <Style Selector="Button.coverButton:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#99000000" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
         <!-- Small flat buttons above the title -->
         <Style Selector="Button.headerAction">
             <Setter Property="Background" Value="Transparent" />
@@ -567,11 +588,41 @@
 
     <Panel>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <!-- The cover: a banner over the title (a gradient, or a picture) -->
+        <Border Classes="cover" Height="190" IsVisible="{Binding Page.HasCover}" ClipToBounds="True"
+                behaviors:CoverBackground.Value="{Binding Page.Cover}">
+            <Panel>
+                <Image IsVisible="{Binding Page.HasCoverImage}"
+                       Source="{Binding Page.CoverImagePath, Converter={x:Static converters:ImageFileConverter.Instance}}"
+                       Stretch="UniformToFill" />
+                <Button Classes="coverButton" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,12"
+                        Content="Change cover">
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedRight">
+                            <views:CoverPickerView />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Panel>
+        </Border>
         <!-- Content column: comfortable reading width, left-aligned like Notion -->
         <StackPanel Classes="pageColumn" Margin="56,28,56,160" MaxWidth="{DynamicResource PageMaxWidth}" HorizontalAlignment="Center" Spacing="2">
 
             <!-- Above the title: the page icon. Time, timer, favorite and history are in the top bar -->
-            <StackPanel Classes="pageHeader" Spacing="2">
+            <StackPanel Classes="pageHeader" Classes.covered="{Binding Page.HasCover}" Spacing="2">
+                <!-- Without a cover: "Add cover", while the header is hovered -->
+                <Button Classes="addIcon empty" HorizontalAlignment="Left" IsVisible="{Binding !Page.HasCover}" ToolTip.Tip="Add a cover">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="icon" Text="&#xEB9F;" />
+                        <TextBlock Text="Add cover" FontSize="13" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <views:CoverPickerView />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <!-- The page's icon: click to change it. Without one, "Add icon" shows while the header is hovered -->
                 <Button Classes="addIcon" Classes.empty="{Binding !Page.HasIcon}" ToolTip.Tip="Change icon">
                     <Panel>
@@ -1440,6 +1491,7 @@
                 </ItemsControl>
             </StackPanel>
         </StackPanel>
+      </StackPanel>
     </ScrollViewer>
 
     <!-- Find in page (Ctrl+F): stays at the top right while the page scrolls -->

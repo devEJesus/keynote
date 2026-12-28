@@ -31,6 +31,17 @@ public partial class PageNodeViewModel : ViewModelBase
 
     public bool HasIcon => Icon is not null;
 
+    /// <summary>The banner over the title (see Covers); null = none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCover), nameof(HasCoverImage), nameof(CoverImagePath))]
+    public partial string? Cover { get; set; }
+
+    public bool HasCover => Cover is not null;
+    public bool HasCoverImage => Covers.ImageOf(Cover) is not null;
+
+    /// <summary>Full path of the picture of a picture cover; null for a gradient or no cover.</summary>
+    public string? CoverImagePath => Covers.ImageOf(Cover) is { } stored ? _pages?.GetFilePath(stored) : null;
+
     [ObservableProperty] public partial bool IsFavorite { get; set; }
 
     // Bound two-way to TreeViewItem.IsExpanded (see SidebarView.axaml)
@@ -49,6 +60,7 @@ public partial class PageNodeViewModel : ViewModelBase
         Parent = parent;
         Title = page.Title;
         Icon = page.Icon;
+        Cover = page.Cover;
         IsFavorite = page.IsFavorite;
 
         // The TreeView only shows an expand arrow when a node has children.
@@ -97,6 +109,14 @@ public partial class PageNodeViewModel : ViewModelBase
     {
         var page = await Task.Run(() => _pages!.SetIconAsync(Id, icon));
         Icon = page.Icon;
+    }
+
+    /// <summary>Sets the cover (<see cref="Covers.Gradient"/>); null removes it.</summary>
+    [RelayCommand]
+    private async Task SetCoverAsync(string? cover)
+    {
+        var page = await Task.Run(() => _pages!.SetCoverAsync(Id, cover));
+        Cover = page.Cover;
     }
 
     [RelayCommand]
@@ -200,6 +220,17 @@ public partial class PageNodeViewModel : ViewModelBase
         // Back on the UI thread here: 'await' resumes where it started
         return rows.Select(row => new PageNodeViewModel(pages, row.Page, parent, row.HasChildren)).ToList();
     }
+}
+
+/// <summary>One gradient in the cover picker.</summary>
+public partial class CoverChoiceViewModel(CoverPreset preset, PageNodeViewModel page) : ViewModelBase
+{
+    public string Name { get; } = preset.Name;
+    public string Cover { get; } = Covers.Gradient(preset.Name);
+    public bool IsCurrent => page.Cover == Cover;
+
+    [RelayCommand]
+    private void Choose() => page.SetCoverCommand.Execute(Cover);
 }
 
 /// <summary>One emoji in the icon picker.</summary>

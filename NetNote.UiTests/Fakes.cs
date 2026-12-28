@@ -30,7 +30,8 @@ public sealed class FakeDialogs : IDialogService
         return Task.CompletedTask;
     }
 
-    public Task<string?> PickImageAsync() => Task.FromResult<string?>(null);
+    public string? ImageToPick { get; set; }
+    public Task<string?> PickImageAsync() => Task.FromResult(ImageToPick);
     public Task<string?> PickFolderAsync(string title) => Task.FromResult(FolderToPick);
     public string? FileToPick { get; set; }
     public Task<string?> PickFileAsync(string title, string kindName, string pattern) => Task.FromResult(FileToPick);

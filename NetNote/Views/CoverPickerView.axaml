@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetNote.ViewModels"
+             xmlns:behaviors="using:NetNote.Views.Behaviors"
+             x:Class="NetNote.Views.CoverPickerView"
+             x:DataType="vm:PageEditorViewModel">
+    <StackPanel Width="340" Spacing="10">
+        <TextBlock Text="Cover" FontWeight="SemiBold" />
+        <ItemsControl ItemsSource="{Binding CoverChoices}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:CoverChoiceViewModel">
+                    <Button Command="{Binding ChooseCommand}" Padding="0" Margin="0,0,8,8" Background="Transparent"
+                            BorderThickness="0" ToolTip.Tip="{Binding Name}">
+                        <Border Width="58" Height="34" CornerRadius="6" behaviors:CoverBackground.Value="{Binding Cover}" />
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="Choose a picture..." Command="{Binding ChooseCoverImageCommand}" />
+        <Button Content="Remove cover" IsVisible="{Binding Page.HasCover}"
+                Command="{Binding Page.SetCoverCommand}" CommandParameter="{x:Null}" />
+    </StackPanel>
+</UserControl>

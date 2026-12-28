@@ -55,6 +55,8 @@ public sealed class ThemeService : IThemeService
             dictionary[key] = ThemePalette.IsColorKey(key) ? color : new SolidColorBrush(color);
         foreach (var (key, color) in ContentTones.Build(settings.Content, dark))
             dictionary[key] = new SolidColorBrush(color);
+        foreach (var (key, brush) in CoverBrushes.Build(settings.Content, dark))
+            dictionary[key] = brush;
         return dictionary;
     }
 }
