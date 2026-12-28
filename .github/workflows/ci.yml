@@ -72,8 +72,17 @@ jobs:
         continue-on-error: true
         run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
 
+      # The release notes are docs/releases/<version>.md (shown on the release page and by the updater), when that file exists
       - name: Package the installer and updates
-        run: vpk pack --packId NetNote --packVersion ${{ steps.version.outputs.version }} --packDir publish --mainExe NetNote.exe --packTitle NetNote --icon NetNote/Assets/netnote.ico
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $arguments = @('pack', '--packId', 'NetNote', '--packVersion', $version, '--packDir', 'publish', '--mainExe', 'NetNote.exe',
+                         '--packTitle', 'NetNote', '--icon', 'NetNote/Assets/netnote.ico')
+          $notes = "docs/releases/$version.md"
+          if (Test-Path $notes) { $arguments += @('--releaseNotes', $notes) }
+          vpk @arguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish the release
         run: vpk upload github --repoUrl https://github.com/${{ github.repository }} --publish --releaseName "NetNote ${{ steps.version.outputs.version }}" --tag ${{ github.ref_name }} --token ${{ secrets.GITHUB_TOKEN }}

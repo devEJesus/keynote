@@ -28,11 +28,13 @@ public class ScreenshotTests
         await app.Db.Pages.CreateAsync("Meeting notes", work.Id);
         await app.Db.Pages.CreateAsync("Reading list", null);
         var page = (await app.Db.Pages.CreateAsync("Product launch", work.Id))!;
+        await app.Db.Pages.SetIconAsync(page.Id, "🚀");
+        await app.Db.Pages.SetCoverAsync(page.Id, Covers.Gradient("sunrise"));
 
         var markdown = """
             ## Goals
 
-            Ship the **first public version** before the end of the month, and keep the app _fast_.
+            Ship the **first public version** before the end of the <mark class="nn-yellow">month</mark>, and keep the app <span class="nn-blue">fast</span>.
 
             - [ ] Finish the onboarding page
             - [ ] Record the demo video
@@ -42,21 +44,20 @@ public class ScreenshotTests
             💡 Keep each release small: easier to test, easier to roll back.
             </aside>
 
-            | Task | Hours | Rate | Cost |
-            | --- | --- | --- | --- |
-            | Design | 6 | $40 | =B2*C2 |
-            | Build | 14 | $40 | =B3*C3 |
-            | Total | =SUM(B2:B3) |  | =IF(SUM(D2:D3)>700, "Over: "&SUM(D2:D3), SUM(D2:D3)) |
+            <aside>
+            ⚠️ Freeze the build on Friday: nothing new after that.
+            </aside>
 
-            ```csharp
-            var total = entries.Sum(e => e.Duration(now));
-            ```
+            | Task | Hours | Rate | Cost | Status |
+            | --- | --- | --- | --- | --- |
+            | Design | 6 | $40 | =B2*C2 | Done |
+            | Build | 14 | $40 | =B3*C3 | Open |
+            | Test | 8 | $40 | =B4*C4 | Open |
+            | Total | =SUM(B2:B4) |  | =SUM(D2:D4) |  |
             """;
         await app.Db.Blocks.InsertParsedAsync(page.Id, null, MarkdownReader.Read(markdown));
         var todos = (await app.Db.Blocks.GetByPageAsync(page.Id)).Where(b => b.Type == BlockType.Todo).ToList();
         await app.Db.Blocks.SetDueAsync(todos[0].Id, DateOnly.FromDateTime(DateTime.Now).AddDays(1));
-        var code = (await app.Db.Blocks.GetByPageAsync(page.Id)).Single(b => b.Type == BlockType.Code);
-        await app.Db.Blocks.SetCodeLanguageAsync(code.Id, "csharp");
 
         // Projects: this page, and two more for the projects view
         var today = DateOnly.FromDateTime(DateTime.Now);
