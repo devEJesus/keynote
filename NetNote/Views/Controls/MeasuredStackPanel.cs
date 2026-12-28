@@ -243,6 +243,7 @@ public sealed class MeasuredStackPanel : VirtualizingPanel
                 break;
 
             case NotifyCollectionChangedAction.Remove:
+                Forget(e.OldItems!);
                 RemoveRows(e.OldStartingIndex, e.OldItems!.Count);
                 break;
 
@@ -251,12 +252,24 @@ public sealed class MeasuredStackPanel : VirtualizingPanel
                 break;
 
             default: // Reset, Replace: start over (one rebuild, e.g. when a page is opened)
+                // The heights are keyed by the items: leaving them would keep every block of every page ever shown in memory
+                if (e.Action == NotifyCollectionChangedAction.Replace)
+                    Forget(e.OldItems!);
+                else
+                    _heights.Clear();
+
                 foreach (var (index, row) in _realized.ToList())
                     Recycle(index, row);
                 break;
         }
 
         InvalidateMeasure();
+    }
+
+    private void Forget(System.Collections.IList removed)
+    {
+        foreach (var item in removed)
+            _heights.Remove(item);
     }
 
     // Rows at or after `start` move down by `count` (negative: up)

@@ -38,6 +38,14 @@ public class PerfTests
         ["switch to a small page"] = 150,
     };
 
+    private static long LiveBytes()
+    {
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        return GC.GetTotalMemory(true);
+    }
+
     private static async Task<TimeSpan> TimeAsync(Func<Task> action)
     {
         var watch = Stopwatch.StartNew();
@@ -62,6 +70,23 @@ public class PerfTests
             await app.WaitFastAsync(() => app.Main.Editor is { LoadCommand.IsRunning: false, Blocks.Count: BigPageBlocks });
         });
         Report($"open a {BigPageBlocks}-block page", open);
+
+        // Leaving a page must give its memory back: what a small page weighs mustn't grow with each visit to the big one
+        var baselines = new List<double>();
+        for (var round = 0; round < 6; round++)
+        {
+            await app.Main.Sidebar.RevealAsync(app.Main.Sidebar.RootPages[round].Id);
+            await app.WaitFastAsync(() => app.Main.Editor is { LoadCommand.IsRunning: false } e && e.Page.Id != bigPageId);
+            await app.SettleAsync();
+            baselines.Add(LiveBytes() / 1048576.0);
+            await app.Main.Sidebar.RevealAsync(bigPageId);
+            await app.WaitFastAsync(() => app.Main.Editor is { LoadCommand.IsRunning: false, Blocks.Count: BigPageBlocks });
+            await app.SettleAsync();
+        }
+
+        TestContext.Current.SendDiagnosticMessage(
+            $"PERF memory (managed, live) on a small page after each visit to the big one: {string.Join(" ", baselines.Select(b => b.ToString("F1")))} MB");
+        Assert.True(baselines[^1] - baselines[1] < 2, "memory grows with every page visited");
 
         var middle = app.Editor.Blocks[BigPageBlocks / 2];
         await app.FocusAsync(middle);
