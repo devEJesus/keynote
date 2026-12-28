@@ -30,6 +30,9 @@ public sealed class WeightedRowPanel : Panel
         AffectsArrange<WeightedRowPanel>(WeightsProperty, MinWidthsProperty);
     }
 
+    /// <summary>The widths the columns were given the last time the row was arranged.</summary>
+    public IReadOnlyList<double> ArrangedWidths { get; private set; } = [];
+
     private double[] Widths(double total)
     {
         var count = Children.Count;
@@ -99,6 +102,7 @@ public sealed class WeightedRowPanel : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var widths = Widths(finalSize.Width);
+        ArrangedWidths = widths;
         var x = 0.0;
         for (var i = 0; i < Children.Count; i++)
         {

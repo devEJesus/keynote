@@ -404,6 +404,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
         IsChecked = block.Props.Checked ?? false;
         ImagePath = block.Props.Source is { } source ? _blocks.GetFilePath(source) : null;
 
+        _savedWidths = block.Props.Widths;
         TableRows.Clear();
         foreach (var row in block.Props.Rows ?? [])
             TableRows.Add(new TableRowViewModel(this, row.Select(text => new TableCellViewModel(this, text))));
@@ -1167,6 +1168,38 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
     /// <summary>How the table's width is shared by its columns (see ColumnKinds.Weights); the same for every row.</summary>
     [ObservableProperty] public partial IReadOnlyList<double>? TableWeights { get; private set; }
 
+    // The widths set by dragging a column's edge; null = automatic (see TableWeights)
+    private double[]? _savedWidths;
+    private bool _widthsChanged;
+
+    /// <summary>While a column's edge is dragged: the new widths, shown at once (saved when the drag ends).</summary>
+    internal void ResizeColumns(double[] widths)
+    {
+        _savedWidths = widths;
+        _widthsChanged = true;
+        TableWeights = widths;
+    }
+
+    /// <summary>Saves the widths the drag ended with.</summary>
+    internal async Task CommitColumnWidthsAsync()
+    {
+        if (!_widthsChanged || _savedWidths is not { } widths)
+            return;
+
+        _widthsChanged = false;
+        await Task.Run(() => _blocks.SetTableWidthsAsync(Id, widths));
+    }
+
+    /// <summary>Back to automatic widths (double-click on a column's edge, or the column menu).</summary>
+    [RelayCommand]
+    internal async Task ResetColumnWidthsAsync()
+    {
+        _savedWidths = null;
+        _widthsChanged = false;
+        RecalculateTable(); // works out the automatic widths again
+        await Task.Run(() => _blocks.SetTableWidthsAsync(Id, null));
+    }
+
     /// <summary>The least width of each column, so headers and tags don't break (see ColumnKinds.MinWidths).</summary>
     [ObservableProperty] public partial IReadOnlyList<double>? TableMinWidths { get; private set; }
 
@@ -1242,7 +1275,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
         // What each column holds decides how its cells look: checkboxes, dates, tags, numbers
         var kinds = ColumnKinds.Detect(shown);
-        TableWeights = ColumnKinds.Weights(kinds);
+        TableWeights = _savedWidths is { } saved && saved.Length == kinds.Length ? saved : ColumnKinds.Weights(kinds);
         TableMinWidths = ColumnKinds.MinWidths(shown, kinds);
         for (var c = 0; c < TableColumns.Count && c < kinds.Length; c++)
             TableColumns[c].Kind = kinds[c];

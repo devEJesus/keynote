@@ -439,7 +439,39 @@ public sealed class BlockService(
 
         // Copy, so later changes to the caller's arrays can't change the saved block
         var copy = rows.Select(row => row.Select(cell => cell ?? "").ToArray()).ToArray();
-        return await UpdatePropsAsync(block, block.Props with { Rows = copy }, ct);
+
+        // Widths set by dragging only fit while the columns are the same ones: adding or removing a column starts over
+        var widths = block.Props.Widths is { } w && w.Length == columns ? w : null;
+        return await UpdatePropsAsync(block, block.Props with { Rows = copy, Widths = widths }, ct);
+    }
+
+    /// <summary>The narrowest share of the table a column can be given by dragging.</summary>
+    public const double MinColumnShare = 0.03;
+
+    /// <summary>
+    /// Sets how a table's width is shared by its columns (one number per column, any scale: only the proportions count), or null
+    /// to go back to automatic widths. Returns the saved block.
+    /// </summary>
+    public async Task<Block> SetTableWidthsAsync(Guid id, IReadOnlyList<double>? widths, CancellationToken ct = default)
+    {
+        var block = await GetExistingAsync(id, ct);
+        if (block.Type != BlockType.Table)
+            throw new InvalidOperationException($"Block {id} is not a table.");
+
+        double[]? shares = null;
+        if (widths is not null)
+        {
+            var columns = block.Props.Rows?[0].Length ?? 0;
+            if (widths.Count != columns)
+                throw new ArgumentException($"The table has {columns} columns, not {widths.Count}.", nameof(widths));
+            if (widths.Any(w => !double.IsFinite(w) || w <= 0))
+                throw new ArgumentException("Each column needs a width above zero.", nameof(widths));
+
+            var total = widths.Sum();
+            shares = widths.Select(w => Math.Round(Math.Max(w / total, MinColumnShare), 4)).ToArray(); // never a sliver
+        }
+
+        return await UpdatePropsAsync(block, block.Props with { Widths = shares }, ct);
     }
 
     // ---------- Nesting ----------
@@ -584,7 +616,7 @@ public sealed class BlockService(
         },
         BlockType.Todo => new BlockProps { Checked = props?.Checked ?? false, Due = props?.Due },
         BlockType.Image => new BlockProps { Source = props?.Source },
-        BlockType.Table => new BlockProps { Rows = props?.Rows ?? NewTable(rows: 3, columns: 3) },
+        BlockType.Table => TableProps(props),
         BlockType.Callout => new BlockProps
         {
             Icon = props?.Icon ?? DefaultCalloutIcon,
@@ -594,6 +626,13 @@ public sealed class BlockService(
         BlockType.Toggle => new BlockProps { Collapsed = props?.Collapsed ?? false },
         _ => BlockProps.Empty
     };
+
+    private static BlockProps TableProps(BlockProps? props)
+    {
+        var rows = props?.Rows ?? NewTable(rows: 3, columns: 3);
+        var widths = props?.Widths is { } w && w.Length == rows[0].Length ? w : null;
+        return new BlockProps { Rows = rows, Widths = widths };
+    }
 
     private static string[][] NewTable(int rows, int columns) =>
         Enumerable.Range(0, rows).Select(_ => Enumerable.Repeat("", columns).ToArray()).ToArray();

@@ -36,6 +36,9 @@ public sealed record BlockProps
     /// <summary>Toggle: true while its nested blocks are hidden.</summary>
     public bool? Collapsed { get; init; }
 
+    /// <summary>Table: how the width is shared by the columns (each one's share of the whole), set by dragging; null = automatic.</summary>
+    public double[]? Widths { get; init; }
+
     // Records compare arrays by reference (two identical tables would count as "different"),
     // so equality is written out to compare the cell texts.
     public bool Equals(BlockProps? other) =>
@@ -48,9 +51,10 @@ public sealed record BlockProps
         && Collapsed == other.Collapsed
         && Language == other.Language
         && Due == other.Due
-        && RowsEqual(Rows, other.Rows);
+        && RowsEqual(Rows, other.Rows)
+        && (Widths is null ? other.Widths is null : other.Widths is not null && Widths.AsSpan().SequenceEqual(other.Widths));
 
-    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Checked, Level, Source, Icon), Collapsed, Language, Due, Rows?.Length, Tone);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Checked, Level, Source, Icon), Collapsed, Language, Due, Rows?.Length, Tone, Widths?.Length);
 
     private static bool RowsEqual(string[][]? a, string[][]? b)
     {

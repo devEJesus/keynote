@@ -149,6 +149,18 @@
             <Setter Property="Background" Value="{DynamicResource HoverFillBrush}" />
         </Style>
 
+        <!-- The edge of a column letter that is dragged to resize the column: a thin line shows while it is hovered -->
+        <Style Selector="Border.columnEdge">
+            <Setter Property="Width" Value="7" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0,4,2,4" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.columnEdge:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+
         <!-- The cover: a gradient or a picture across the top of the page; the icon sits half over it -->
         <Style Selector="Border.cover">
             <Setter Property="Background" Value="{DynamicResource SoftFillBrush}" />
@@ -1051,6 +1063,7 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <!-- The column's letter: click for its menu -->
                                                                 <DataTemplate DataType="vm:TableColumnViewModel">
+                                                                  <Panel>
                                                                     <Button Classes="tableHandle" ToolTip.Tip="Column menu">
                                                                         <TextBlock Classes="columnName" Text="{Binding Name}" />
                                                                         <Button.Flyout>
@@ -1063,10 +1076,16 @@
                                                                                 <MenuItem Header="Move left" Command="{Binding MoveLeftCommand}" />
                                                                                 <MenuItem Header="Move right" Command="{Binding MoveRightCommand}" />
                                                                                 <Separator />
+                                                                                <MenuItem Header="Reset column widths" Command="{Binding ResetWidthsCommand}" />
+                                                                                <Separator />
                                                                                 <MenuItem Header="Delete column" Command="{Binding DeleteCommand}" />
                                                                             </MenuFlyout>
                                                                         </Button.Flyout>
                                                                     </Button>
+                                                                    <!-- Drag the edge to make the column wider or narrower; double-click for automatic widths -->
+                                                                    <Border Classes="columnEdge" behaviors:ColumnResize.IsEdge="True"
+                                                                            ToolTip.Tip="Drag to resize; double-click to reset" />
+                                                                  </Panel>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
@@ -1075,7 +1094,8 @@
                                                         <ItemsControl ItemsSource="{Binding TableRows}" Margin="0,0,-1,-1">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate DataType="vm:TableRowViewModel">
-                                                                <DockPanel Classes="tableRow" Classes.header="{Binding IsHeader}" Background="Transparent">
+                                                                <DockPanel Classes="tableRow" Classes.header="{Binding IsHeader}" Background="Transparent"
+                                                                           behaviors:StickyRow.IsSticky="{Binding IsHeader}">
                                                                     <!-- The row's number: click for its menu -->
                                                                     <Button DockPanel.Dock="Left" Classes="tableHandle rowHandle" ToolTip.Tip="Row menu">
                                                                         <TextBlock Classes="rowNumber" Text="{Binding Number}" />

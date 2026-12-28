@@ -40,11 +40,14 @@ public sealed partial class TableColumnViewModel(BlockViewModel owner, int index
     /// <summary>What the column holds, from its cells (see ColumnKinds).</summary>
     [ObservableProperty] public partial ColumnKind Kind { get; set; }
 
+    internal BlockViewModel Owner => owner;
+
     [RelayCommand] private void InsertLeft() => owner.InsertColumnAt(Index);
     [RelayCommand] private void InsertRight() => owner.InsertColumnAt(Index + 1);
     [RelayCommand] private void Delete() => owner.DeleteColumnAt(Index);
     [RelayCommand] private void MoveLeft() => owner.MoveColumn(Index, -1);
     [RelayCommand] private void MoveRight() => owner.MoveColumn(Index, +1);
+    [RelayCommand] private void ResetWidths() => owner.ResetColumnWidthsCommand.Execute(null);
     [RelayCommand] private void SortAscending() => owner.SortTableBy(Index, ascending: true);
     [RelayCommand] private void SortDescending() => owner.SortTableBy(Index, ascending: false);
 }
