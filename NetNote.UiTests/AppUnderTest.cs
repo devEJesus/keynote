@@ -206,6 +206,11 @@ public sealed class AppUnderTest : IAsyncDisposable
             catch (Exception) { /* the test's own result matters, not this */ }
         }
 
+        // Edits still waiting for their autosave (it comes due half a second after typing) are saved now. Left alone, on a slow machine
+        // the save ran after the database was deleted and failed some other test in its cleanup ("unable to open database file")
+        try { await Main.FlushAsync(); }
+        catch (Exception) { /* the test's own result matters, not this */ }
+
         Window.Close();
         await _viewModels.DisposeAsync();
         await Db.DisposeAsync();
