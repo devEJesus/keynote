@@ -490,6 +490,8 @@
             <Setter Property="FontSize" Value="14" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="MaxLines" Value="3" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
         <Style Selector="TextBlock.cellResult.header, TextBlock.cellFormatted.header">
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -737,10 +739,10 @@
                            behaviors:InlineMarkdownText.Source="{Binding Text}" />
                 <!-- What the column holds: a tag, a date, a checkbox's mark -->
                 <Panel IsHitTestVisible="False" IsVisible="{Binding ShowsLook}">
-                    <Border Classes="tag toned" behaviors:Tone.Name="{Binding Tone}" Margin="8,0" IsVisible="{Binding IsTagCell}">
+                    <Border Classes="tag toned" behaviors:Tone.Name="{Binding Tone}" Margin="8,5,8,0" VerticalAlignment="Top" IsVisible="{Binding IsTagCell}">
                         <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
                     </Border>
-                    <Border Classes="tag toned tone-gray" Margin="6,0" Padding="6,1" IsVisible="{Binding IsDateCell}">
+                    <Border Classes="tag toned tone-gray" Margin="6,5,6,0" Padding="6,1" VerticalAlignment="Top" IsVisible="{Binding IsDateCell}">
                         <TextBlock Text="{Binding DateLabel}" TextTrimming="CharacterEllipsis" FontSize="12" />
                     </Border>
                     <TextBlock Classes="icon checkLook" Text="&#xE73E;" IsVisible="{Binding IsChecked}" />

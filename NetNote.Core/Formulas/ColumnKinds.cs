@@ -16,7 +16,7 @@ public enum ColumnKind
 /// Works out the kind of each column from the cells' shown values, so a table can look like data (checkboxes, dates, tags)
 /// without the person setting up column types. Nothing is stored: the text stays what it is, only its look changes.
 /// </summary>
-public static class ColumnKinds
+public static partial class ColumnKinds
 {
     /// <summary>The tones tags take, by turn (see <see cref="ToneOf"/>).</summary>
     public static readonly IReadOnlyList<string> TagTones = ["blue", "green", "orange", "purple", "pink", "yellow", "red", "brown"];
@@ -96,7 +96,7 @@ public static class ColumnKinds
                 ColumnKind.Date => data.Any(v => v.Contains(':') || v.Contains('→')) ? 160 : 114,
                 ColumnKind.Tag => Math.Min(170, data.Select(v => v.Length).DefaultIfEmpty(0).Max() * 7.2 + 34),
                 ColumnKind.Number => Math.Min(150, Math.Max(56, data.Select(v => v.Length).DefaultIfEmpty(0).Max() * perChar + padding)),
-                _ => 64.0
+                _ => Math.Max(64.0, LongestWord(data) * perChar + padding) // text: no word is broken in two
             };
 
             widths[c] = Math.Min(190, Math.Max(forHeader, forData));
@@ -104,6 +104,15 @@ public static class ColumnKinds
 
         return widths;
     }
+
+    // The longest word a column shows, in characters (a link shows its name; a very long word, like an address, may break)
+    private static int LongestWord(IEnumerable<string> values) =>
+        values.SelectMany(v => LinkMarkdown().Replace(v, "$1").Split([' ', '\n', ','], StringSplitOptions.RemoveEmptyEntries))
+            .Select(w => Math.Min(w.Length, 22))
+            .DefaultIfEmpty(0).Max();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\[([^\]]*)\]\([^)]*\)")]
+    private static partial System.Text.RegularExpressions.Regex LinkMarkdown();
 
     public static bool IsCheck(string value) =>
         value.Equals("TRUE", StringComparison.OrdinalIgnoreCase) || value.Equals("FALSE", StringComparison.OrdinalIgnoreCase);
