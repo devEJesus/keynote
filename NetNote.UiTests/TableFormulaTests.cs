@@ -44,9 +44,7 @@ public class TableFormulaTests
         var cost = table.TableRows[1].Cells[2];
         Assert.Equal("$240.00", cost.Display);
 
-        var box = app.Window.GetVisualDescendants().OfType<TextBox>().First(t => t.Classes.Contains("cell") && t.DataContext == cost);
-        box.Focus();
-        await app.SettleAsync();
+        await app.EditCellAsync(cost);
 
         Assert.Same(cost, table.ActiveCell);
         Assert.Equal("C2", table.ActiveCellName);

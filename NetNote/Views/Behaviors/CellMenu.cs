@@ -10,19 +10,20 @@ namespace NetNote.Views.Behaviors;
 /// The right-click menu of a table cell (link to a page, rows, columns, sort). It is built the first time a cell's menu is asked for:
 /// a table has hundreds of cells and nearly none is ever right-clicked, so making the menu for each one up front cost more than all
 /// the rest of the cell. The menu is built once per text box; each time it opens it points at the cell the box shows at that moment.
-/// Usage: <c>behaviors:CellMenu.IsEnabled="True"</c> on the cell's TextBox (its DataContext is a TableCellViewModel).
+/// Usage: <c>behaviors:CellMenu.IsEnabled="True"</c> on the cell's border (while it shows its text) and on its TextBox (while it is
+/// edited); their DataContext is a TableCellViewModel.
 /// </summary>
 public static class CellMenu
 {
     public static readonly AttachedProperty<bool> IsEnabledProperty =
-        AvaloniaProperty.RegisterAttached<TextBox, bool>("IsEnabled", typeof(CellMenu));
+        AvaloniaProperty.RegisterAttached<Control, bool>("IsEnabled", typeof(CellMenu));
 
-    public static bool GetIsEnabled(TextBox box) => box.GetValue(IsEnabledProperty);
-    public static void SetIsEnabled(TextBox box, bool value) => box.SetValue(IsEnabledProperty, value);
+    public static bool GetIsEnabled(Control box) => box.GetValue(IsEnabledProperty);
+    public static void SetIsEnabled(Control box, bool value) => box.SetValue(IsEnabledProperty, value);
 
     static CellMenu()
     {
-        IsEnabledProperty.Changed.AddClassHandler<TextBox>((box, e) =>
+        IsEnabledProperty.Changed.AddClassHandler<Control>((box, e) =>
         {
             if (e.NewValue is true)
                 box.AddHandler(Control.ContextRequestedEvent, OnContextRequested, RoutingStrategies.Tunnel);
@@ -31,7 +32,7 @@ public static class CellMenu
 
     // The menu items of a text box, once built
     private static readonly AttachedProperty<Items?> BuiltProperty =
-        AvaloniaProperty.RegisterAttached<TextBox, Items?>("Built", typeof(CellMenu));
+        AvaloniaProperty.RegisterAttached<Control, Items?>("Built", typeof(CellMenu));
 
     private sealed record Items(
         MenuItem LinkToPage, MenuItem RowAbove, MenuItem RowBelow, MenuItem DeleteRow,
@@ -39,7 +40,7 @@ public static class CellMenu
 
     private static void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (sender is not TextBox { DataContext: TableCellViewModel cell } box)
+        if (sender is not Control { DataContext: TableCellViewModel cell } box)
             return;
 
         // The replacement for the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work)

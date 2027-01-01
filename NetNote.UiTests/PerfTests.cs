@@ -207,8 +207,13 @@ public class PerfTests
 
         var watch = Stopwatch.StartNew();
         await app.Main.Sidebar.RevealAsync(editor.Page.Id);
+        var revealed = watch.Elapsed;
         await app.WaitFastAsync(() => app.Main.Editor is { LoadCommand.IsRunning: false } e && e.Page.Id == editor.Page.Id && e.Blocks.Count == 4);
+        var loaded = watch.Elapsed;
         await app.SettleAsync();
+        var cells = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(app.Window).OfType<Avalonia.Controls.Border>().Count(b => b.Classes.Contains("cell"));
+        var visuals = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(app.Window).Count();
+        TestContext.Current.SendDiagnosticMessage($"PERF   split: reveal {revealed.TotalMilliseconds:F0} ms, + load {(loaded - revealed).TotalMilliseconds:F0} ms, + settle {(watch.Elapsed - loaded).TotalMilliseconds:F0} ms; {cells} cells, {visuals} visuals");
         Report("open a page with four 60 x 10 tables", watch.Elapsed);
         Assert.NotNull(other);
         Assert.True(watch.Elapsed.TotalMilliseconds <= 2000, $"{watch.Elapsed.TotalMilliseconds:F0} ms, over the 2000 ms budget");

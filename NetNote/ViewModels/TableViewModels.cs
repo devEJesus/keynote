@@ -62,7 +62,7 @@ public partial class TableCellViewModel : ViewModelBase
     private readonly bool _initialized;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFormula), nameof(IsFormatted), nameof(OverlayPart))]
+    [NotifyPropertyChangedFor(nameof(IsFormula), nameof(IsFormatted), nameof(Presentation), nameof(ShowsPlainText))]
     public partial string Text { get; set; }
 
     /// <summary>Text with a link or formatting (not a formula): shown formatted while the cell isn't edited.</summary>
@@ -74,7 +74,7 @@ public partial class TableCellViewModel : ViewModelBase
     /// <summary>What the cell shows when not edited: a formula's result or error, otherwise its text.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsError), nameof(IsTagCell), nameof(Tone), nameof(IsDateCell), nameof(DateLabel),
-        nameof(IsCheckCell), nameof(IsChecked), nameof(CanToggle), nameof(ShowsLook), nameof(OverlayPart))]
+        nameof(IsCheckCell), nameof(IsChecked), nameof(CanToggle), nameof(ShowsLook), nameof(Presentation), nameof(ShowsPlainText))]
     public partial string Display { get; set; } = "";
 
     // ---------- How the cell looks: the kind of its column (see ColumnKinds) decides ----------
@@ -82,7 +82,7 @@ public partial class TableCellViewModel : ViewModelBase
     /// <summary>What the cell's column holds; set by the table whenever it works out its cells.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTagCell), nameof(IsDateCell), nameof(IsCheckCell), nameof(CanToggle), nameof(ShowsLook),
-        nameof(IsRightAligned), nameof(TypeGlyph), nameof(HasTypeGlyph), nameof(OverlayPart))]
+        nameof(IsRightAligned), nameof(TypeGlyph), nameof(HasTypeGlyph), nameof(Presentation), nameof(ShowsPlainText))]
     public partial ColumnKind Kind { get; set; }
 
     /// <summary>A word in a column of repeating words: shown as a coloured tag.</summary>
@@ -121,12 +121,43 @@ public partial class TableCellViewModel : ViewModelBase
 
     public bool HasTypeGlyph => TypeGlyph.Length > 0;
 
+    // ---------- What the cell is made of ----------
+
     /// <summary>
-    /// What is drawn over the cell's text (formatted text, a formula's result, a tag, a date, a checkbox, a header's icon): the cell
-    /// itself when it has any of those, otherwise null. The view creates those controls only for cells that have something to show,
-    /// so a plain text cell stays light (a table has hundreds).
+    /// True from the moment the cell is asked to take the cursor (a click, an arrow key, Tab...) until it loses it. Only then does the
+    /// cell have a text box: a table has hundreds of cells, and every control costs time to create, so the others show plain text.
     /// </summary>
-    public TableCellViewModel? OverlayPart => IsFormatted || IsFormula || ShowsLook || CanToggle || HasTypeGlyph ? this : null;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Presentation))]
+    public partial bool IsEditing { get; set; }
+
+    private CellPlain? _plain;
+    private CellEditor? _editor;
+    private CellOverlay? _overlay;
+
+    /// <summary>
+    /// What the view builds the cell from, by its kind: plain text (nearly every cell), a text box while the cell is edited, or the
+    /// text with something over it (formatted text or a link, a formula's result, a tag, a date, a checkbox, a header's icon).
+    /// Each is a small set of controls: a cell is a few controls, not the twenty it would be with everything in it, and a table has
+    /// hundreds of cells.
+    /// </summary>
+    public CellPresentation Presentation =>
+        IsEditing ? _editor ??= new CellEditor(this)
+        : IsFormatted || IsFormula || ShowsLook || CanToggle || HasTypeGlyph ? _overlay ??= new CellOverlay(this)
+        : _plain ??= new CellPlain(this);
+
+    /// <summary>The text shows as it is (not formatted, not a formula's result, not a tag, a date or a checkbox).</summary>
+    public bool ShowsPlainText => !IsFormatted && !IsFormula && !ShowsLook;
+
+    /// <summary>Puts the cursor in the cell, at a position in its text (the end by default).</summary>
+    internal void BeginEdit(int? caret = null) => FocusCaret = Math.Clamp(caret ?? Text.Length, 0, Text.Length);
+
+    // Asking for the cursor is what makes the text box
+    partial void OnFocusCaretChanged(int? value)
+    {
+        if (value is not null)
+            IsEditing = true;
+    }
 
     /// <summary>The "[[" page menu of the cell while it is open: its controls exist only then.</summary>
     public TableCellViewModel? LinkMenuPart => IsLinkMenuOpen ? this : null;
@@ -143,7 +174,7 @@ public partial class TableCellViewModel : ViewModelBase
     /// <summary>True for cells in the first row; the view shows them bold.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTagCell), nameof(IsDateCell), nameof(IsCheckCell), nameof(CanToggle), nameof(ShowsLook),
-        nameof(TypeGlyph), nameof(HasTypeGlyph), nameof(OverlayPart))]
+        nameof(TypeGlyph), nameof(HasTypeGlyph), nameof(Presentation), nameof(ShowsPlainText))]
     public partial bool IsHeader { get; set; }
 
     /// <summary>The cell's name in formulas ("C2").</summary>
@@ -341,3 +372,18 @@ public partial class TableCellViewModel : ViewModelBase
     [RelayCommand] private void SortAscending() => _owner.SortTable(this, ascending: true);
     [RelayCommand] private void SortDescending() => _owner.SortTable(this, ascending: false);
 }
+
+/// <summary>What a table cell is made of at the moment (see <see cref="TableCellViewModel.Presentation"/>); the view has a template for each kind.</summary>
+public abstract class CellPresentation(TableCellViewModel cell)
+{
+    public TableCellViewModel Cell { get; } = cell;
+}
+
+/// <summary>The cell shows its text as it is.</summary>
+public sealed class CellPlain(TableCellViewModel cell) : CellPresentation(cell);
+
+/// <summary>The cell is being edited: it has a text box.</summary>
+public sealed class CellEditor(TableCellViewModel cell) : CellPresentation(cell);
+
+/// <summary>The cell shows something over (or instead of) its text.</summary>
+public sealed class CellOverlay(TableCellViewModel cell) : CellPresentation(cell);

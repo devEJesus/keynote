@@ -67,7 +67,7 @@ public class RenderedPartsTests
         Assert.Contains(OnScreen<Button>(app), b => b.Classes.Contains("marker") && b.DataContext == editor.Blocks[1]); // toggle arrow
         Assert.Contains(OnScreen<Button>(app), b => b.Classes.Contains("marker") && b.DataContext == editor.Blocks[2]); // callout icon
         Assert.Contains(OnScreen<Border>(app), b => b.Height == 1 && b.DataContext == editor.Blocks[3]);               // divider line
-        Assert.Contains(OnScreen<TextBox>(app), t => t.Classes.Contains("cell"));                                      // table cells
+        Assert.Contains(OnScreen<Border>(app), t => t.Classes.Contains("cell"));                                       // table cells
         Assert.Contains(OnScreen<Button>(app), b => b.Classes.Contains("language"));                                   // code language menu
     }
 }

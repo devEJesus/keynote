@@ -30,8 +30,12 @@ public class TableVirtualizationTests
         return (app, editor.Blocks[0]);
     }
 
-    private static List<TextBox> CellBoxes(AppUnderTest app) =>
-        app.Window.GetVisualDescendants().OfType<TextBox>().Where(t => t.Classes.Contains("cell")).ToList();
+    // The cells that exist (each has a border; only the one being edited has a text box)
+    private static List<Border> Cells(AppUnderTest app) =>
+        app.Window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("cell")).ToList();
+
+    private static string? ShownText(Border cell) =>
+        cell.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("cellText"))?.Text;
 
     private static ScrollViewer PageScroll(AppUnderTest app) =>
         app.Window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Content is StackPanel);
@@ -42,7 +46,7 @@ public class TableVirtualizationTests
         var (app, table) = await OpenAsync();
         await using var _ = app;
 
-        var boxes = CellBoxes(app);
+        var boxes = Cells(app);
 
         Assert.True(boxes.Count > 0);
         Assert.True(boxes.Count < Rows * 3 / 2, $"{boxes.Count} cells of {Rows * 3} were created");
@@ -62,10 +66,10 @@ public class TableVirtualizationTests
         await app.SettleAsync();
         await app.SettleAsync();
 
-        var boxes = CellBoxes(app);
+        var boxes = Cells(app);
         var last = boxes.FirstOrDefault(b => b.DataContext == table.TableRows[Rows - 1].Cells[0]);
         Assert.NotNull(last);
-        Assert.Equal($"Item {Rows - 1}", last.Text);
+        Assert.Equal($"Item {Rows - 1}", ShownText(last));
         Assert.Contains(boxes, b => b.DataContext == table.TableRows[0].Cells[0]); // the header did not go away
         Assert.DoesNotContain(boxes, b => b.DataContext == table.TableRows[1].Cells[0]); // the rows up there did
         Assert.True(boxes.Count < Rows * 3 / 2);
@@ -76,9 +80,7 @@ public class TableVirtualizationTests
     {
         var (app, table) = await OpenAsync();
         await using var _ = app;
-        var first = CellBoxes(app).First(b => b.DataContext == table.TableRows[1].Cells[1]);
-        first.Focus();
-        await app.SettleAsync();
+        await app.EditCellAsync(table.TableRows[1].Cells[1]);
 
         for (var i = 0; i < 60; i++) // well past the rows that were created at the start
         {
@@ -103,8 +105,7 @@ public class TableVirtualizationTests
         await app.SettleAsync();
         await app.SettleAsync();
         var lastCell = table.TableRows[^1].Cells[^1];
-        CellBoxes(app).First(b => b.DataContext == lastCell).Focus();
-        await app.SettleAsync();
+        await app.EditCellAsync(lastCell);
 
         await app.PressAsync(Key.Tab);
         await app.SettleAsync();
@@ -121,9 +122,7 @@ public class TableVirtualizationTests
         var (app, table) = await OpenAsync();
         await using var _ = app;
         var cell = table.TableRows[3].Cells[0];
-        var box = CellBoxes(app).First(b => b.DataContext == cell);
-        box.Focus();
-        box.CaretIndex = box.Text!.Length; // focusing selects the text: typing would replace it
+        var box = await app.EditCellAsync(cell); // the cursor at the end of the text
         await app.TypeAsync(" edited");
         var scroll = PageScroll(app);
 
@@ -132,22 +131,21 @@ public class TableVirtualizationTests
         await app.SettleAsync();
 
         Assert.Equal("Item 3 edited", cell.Text);
-        Assert.Contains(CellBoxes(app), b => b.DataContext == cell); // the row with the cursor in it was not taken away
+        Assert.Contains(Cells(app), b => b.DataContext == cell); // the row with the cursor in it was not taken away
     }
 
     [AvaloniaFact]
-    public async Task TheCellMenu_IsBuiltWhenAsked_AndPointsAtTheCellTheBoxShowsNow()
+    public async Task TheCellMenu_IsBuiltWhenAsked_AndPointsAtTheCellTheBorderShowsNow()
     {
         var (app, table) = await OpenAsync(rows: 5);
         await using var _ = app;
-        var box = CellBoxes(app).First(b => b.DataContext == table.TableRows[1].Cells[0]);
-        // Ours is not built up front (a table has hundreds of cells): until asked, the box has only its own cut/copy/paste menu
-        Assert.DoesNotContain(((MenuFlyout)box.ContextFlyout!).Items.OfType<MenuItem>(), i => i.Header as string == "Link to page...");
+        var cell = Cells(app).First(b => b.DataContext == table.TableRows[1].Cells[0]);
+        Assert.Null(cell.ContextFlyout); // nothing built up front: a table has hundreds of cells
 
-        void AskForTheMenu() => box.RaiseEvent(new ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent });
+        void AskForTheMenu() => cell.RaiseEvent(new ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent });
         AskForTheMenu();
 
-        var menu = Assert.IsType<MenuFlyout>(box.ContextFlyout);
+        var menu = Assert.IsType<MenuFlyout>(cell.ContextFlyout);
         var items = menu.Items.OfType<MenuItem>().ToList();
         Assert.Equal(9, items.Count);
         Assert.Equal("Link to page...", items[0].Header);
@@ -155,18 +153,18 @@ public class TableVirtualizationTests
         Assert.Same(firstCell.LinkToPageCommand, items[0].Command);
         Assert.Same(firstCell.DeleteRowCommand, items[3].Command);
 
-        // A row that scrolled away is reused for another row: the same box, another cell
+        // A row that scrolled away is reused for another row: the same border, another cell
         var other = table.TableRows[2].Cells[1];
-        box.DataContext = other;
+        cell.DataContext = other;
         AskForTheMenu();
 
-        Assert.Same(menu, box.ContextFlyout); // built once
+        Assert.Same(menu, cell.ContextFlyout); // built once
         Assert.Same(other.InsertRowAboveCommand, items[1].Command);
         Assert.Same(other.SortDescendingCommand, items[8].Command);
     }
 
     [AvaloniaFact]
-    public async Task PlainCells_HaveNoOverlay_ButCheckboxColumnsDo_AndTheLinkMenuExistsOnlyWhileOpen()
+    public async Task PlainCells_AreOneTextBlock_CheckboxColumnsHaveACheckbox_AndOnlyTheEditedCellHasATextBox()
     {
         var (app, table) = await OpenAsync(rows: 6, withChecks: true);
         await using var _ = app;
@@ -175,13 +173,45 @@ public class TableVirtualizationTests
         Assert.Equal(5, checks.Count); // the five data rows of the "Done" column; the header and the other columns have none
 
         var plain = table.TableRows[1].Cells[0];
-        Assert.Null(plain.OverlayPart);
-        Assert.Null(plain.LinkMenuPart);
-        Assert.NotNull(table.TableRows[1].Cells[2].OverlayPart);
+        Assert.IsType<CellPlain>(plain.Presentation);
+        Assert.IsType<CellOverlay>(table.TableRows[1].Cells[2].Presentation);
+        Assert.DoesNotContain(app.Window.GetVisualDescendants().OfType<TextBox>(), t => t.Classes.Contains("cell")); // nobody is editing
+        Assert.Single(app.CellBorder(plain).GetVisualDescendants().OfType<TextBlock>());                              // a plain cell: one text block
 
+        var box = await app.EditCellAsync(plain);
+        Assert.IsType<CellEditor>(plain.Presentation);
+        Assert.Same(box, app.Window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Classes.Contains("cell")));
+
+        await app.EditCellAsync(table.TableRows[2].Cells[0]); // the cursor moves on: the first cell is plain text again
+        Assert.IsType<CellPlain>(plain.Presentation);
+        Assert.Single(app.Window.GetVisualDescendants().OfType<TextBox>(), t => t.Classes.Contains("cell"));
+
+        Assert.Null(plain.LinkMenuPart);
         plain.IsLinkMenuOpen = true;
         Assert.Same(plain, plain.LinkMenuPart);
         plain.IsLinkMenuOpen = false;
         Assert.Null(plain.LinkMenuPart);
+    }
+
+    [AvaloniaFact]
+    public async Task ClickingACell_StartsEditingIt_WithTheCursorWhereTheClickWas()
+    {
+        var (app, table) = await OpenAsync(rows: 5);
+        await using var _ = app;
+        var cell = table.TableRows[1].Cells[0]; // "Item 1"
+        var border = app.CellBorder(cell);
+        var shown = border.GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("cellText"));
+        var rect = shown.TextLayout.HitTestTextPosition(4); // between "Item" and " 1"
+        var point = shown.TranslatePoint(new Point(rect.X + shown.Padding.Left + 1, rect.Center.Y + shown.Padding.Top), app.Window)!.Value;
+
+        app.Window.MouseMove(new Point(point.X - 3, point.Y));
+        app.Window.MouseDown(point, MouseButton.Left);
+        app.Window.MouseUp(point, MouseButton.Left);
+        await app.WaitUntilAsync(() => app.Window.FocusManager?.GetFocusedElement() is TextBox { DataContext: TableCellViewModel c } && ReferenceEquals(c, cell));
+        await app.SettleAsync();
+
+        var box = (TextBox)app.Window.FocusManager!.GetFocusedElement()!;
+        Assert.Equal(4, box.CaretIndex);
+        Assert.Equal("Item 1", box.Text);
     }
 }

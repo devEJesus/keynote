@@ -23,8 +23,7 @@ public class TableKeyboardTests
 
     private static async Task FocusAsync(AppUnderTest app, TableCellViewModel cell)
     {
-        app.Window.GetVisualDescendants().OfType<TextBox>().First(t => t.Classes.Contains("cell") && t.DataContext == cell).Focus();
-        await app.SettleAsync();
+        await app.EditCellAsync(cell);
     }
 
     private static TableCellViewModel? Focused(AppUnderTest app) =>

@@ -440,6 +440,7 @@
         <Style Selector="Border.cell">
             <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="0,0,1,1" />
+            <Setter Property="Background" Value="Transparent" /> <!-- a click on an empty cell is a click on the cell -->
         </Style>
         <Style Selector="TextBox.cell">
             <Setter Property="Background" Value="Transparent" />
@@ -539,6 +540,22 @@
             <Setter Property="Padding" Value="28,5,8,5" />
         </Style>
         <Style Selector="TextBox.cell.header">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <!-- What a cell shows while it is not edited: the same look as its text box -->
+        <Style Selector="TextBlock.cellText">
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="TextBlock.cellText.right">
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+        <Style Selector="TextBlock.cellText.glyph">
+            <Setter Property="Padding" Value="28,5,8,5" />
+        </Style>
+        <Style Selector="TextBlock.cellText.header">
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Button.tableAdd">
@@ -654,6 +671,93 @@
             <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
         </Style>
     </UserControl.Styles>
+
+    <UserControl.DataTemplates>
+        <!-- A table cell that shows its text as it is: one text block (nearly every cell) -->
+        <DataTemplate DataType="vm:CellPlain">
+            <TextBlock DataContext="{Binding Cell}" Classes="cellText" Classes.right="{Binding IsRightAligned}"
+                       Classes.header="{Binding IsHeader}" Text="{Binding Text}" IsHitTestVisible="False" />
+        </DataTemplate>
+
+        <!-- A table cell being edited: the text box, and the "[[" page menu under it -->
+        <DataTemplate DataType="vm:CellEditor">
+            <Panel DataContext="{Binding Cell}">
+                <TextBox x:Name="CellText" Classes="cell"
+                         Classes.formula="{Binding IsFormula}"
+                         Classes.formatted="{Binding IsFormatted}"
+                         Classes.right="{Binding IsRightAligned}"
+                         Classes.look="{Binding ShowsLook}"
+                         Classes.glyph="{Binding HasTypeGlyph}"
+                         Classes.header="{Binding IsHeader}"
+                         Text="{Binding Text, Mode=TwoWay}"
+                         behaviors:CellFocus.Report="True"
+                         behaviors:CellKeyboard.IsEnabled="True"
+                         behaviors:CellPicker.IsEnabled="True"
+                         behaviors:CellMenu.IsEnabled="True"
+                         behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}" />
+                <Popup IsOpen="{Binding IsLinkMenuOpen}" PlacementTarget="{Binding #CellText}" Placement="BottomEdgeAlignedLeft">
+                    <ContentControl Content="{Binding LinkMenuPart}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate DataType="vm:TableCellViewModel">
+                                <Border Classes="slashMenu">
+                                    <ItemsControl ItemsSource="{Binding LinkItems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="vm:LinkItemViewModel">
+                                                <Button Classes="slashItem" Classes.highlighted="{Binding IsHighlighted}" Command="{Binding ChooseCommand}">
+                                                    <DockPanel>
+                                                        <Panel DockPanel.Dock="Left" Width="18" Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" HorizontalAlignment="Center" />
+                                                            <TextBlock Classes="icon" Text="{Binding Glyph}" IsVisible="{Binding HasGlyph}"
+                                                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                        </Panel>
+                                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </Popup>
+            </Panel>
+        </DataTemplate>
+
+        <!-- A table cell with something over its text: formatted text or a link, a formula's result, a tag, a date, a checkbox, a header's icon.
+             Only what the cell has is shown; clicks go through to the cell, a checkbox aside -->
+        <DataTemplate DataType="vm:CellOverlay">
+            <Panel DataContext="{Binding Cell}">
+                <TextBlock Classes="cellText" Classes.right="{Binding IsRightAligned}" Classes.header="{Binding IsHeader}"
+                           Classes.glyph="{Binding HasTypeGlyph}" Text="{Binding Text}" IsHitTestVisible="False"
+                           IsVisible="{Binding ShowsPlainText}" />
+                <!-- Links and formatting; a click on a link opens it -->
+                <TextBlock Classes="cellFormatted" Classes.right="{Binding IsRightAligned}" Classes.header="{Binding IsHeader}"
+                           IsHitTestVisible="False" IsVisible="{Binding IsFormatted}"
+                           behaviors:InlineMarkdownText.Source="{Binding Text}" />
+                <!-- What the column holds: a tag, a date, a checkbox's mark -->
+                <Panel IsHitTestVisible="False" IsVisible="{Binding ShowsLook}">
+                    <Border Classes="tag toned" behaviors:Tone.Name="{Binding Tone}" Margin="8,0" IsVisible="{Binding IsTagCell}">
+                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                    </Border>
+                    <Border Classes="tag toned tone-gray" Margin="6,0" Padding="6,1" IsVisible="{Binding IsDateCell}">
+                        <TextBlock Text="{Binding DateLabel}" TextTrimming="CharacterEllipsis" FontSize="12" />
+                    </Border>
+                    <TextBlock Classes="icon checkLook" Text="&#xE73E;" IsVisible="{Binding IsChecked}" />
+                </Panel>
+                <!-- A checkbox you can click (a formula's TRUE/FALSE is only shown) -->
+                <CheckBox Classes="cellCheck" IsChecked="{Binding IsChecked, Mode=OneWay}" Command="{Binding ToggleCheckCommand}"
+                          IsVisible="{Binding CanToggle}" ToolTip.Tip="Click to check or uncheck" />
+                <!-- A header's icon: what its column holds -->
+                <TextBlock Classes="icon headerGlyph" Text="{Binding TypeGlyph}" IsHitTestVisible="False" IsVisible="{Binding HasTypeGlyph}" />
+                <!-- A formula's result (or error); clicks go through to the cell -->
+                <TextBlock Classes="cellResult" Classes.right="{Binding IsRightAligned}" Classes.error="{Binding IsError}"
+                           Classes.header="{Binding IsHeader}" Text="{Binding Display}" IsHitTestVisible="False"
+                           IsVisible="{Binding IsFormula}" />
+            </Panel>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
 
     <Panel>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -1149,112 +1253,12 @@
                                                                         </ItemsControl.ItemsPanel>
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate DataType="vm:TableCellViewModel">
-                                                                                <Border Classes="cell" Classes.referenced="{Binding IsReferenced}" Classes.header="{Binding IsHeader}">
-                                                                                <Panel>
-                                                                                    <TextBox x:Name="CellText" Classes="cell"
-                                                                                             Classes.formula="{Binding IsFormula}"
-                                                                                             Classes.formatted="{Binding IsFormatted}"
-                                                                                             Classes.right="{Binding IsRightAligned}"
-                                                                                             Classes.look="{Binding ShowsLook}"
-                                                                                             Classes.glyph="{Binding HasTypeGlyph}"
-                                                                                             Classes.header="{Binding IsHeader}"
-                                                                                             Text="{Binding Text, Mode=TwoWay}"
-                                                                                             behaviors:CellFocus.Report="True"
-                                                                                             behaviors:CellKeyboard.IsEnabled="True"
-                                                                                             behaviors:CellPicker.IsEnabled="True"
-                                                                                        behaviors:CellMenu.IsEnabled="True"
-                                                                                             behaviors:FocusRequest.Caret="{Binding FocusCaret, Mode=TwoWay}">
-                                                                                        <!-- Replaces the TextBox's cut/copy/paste menu (Ctrl+X/C/V still work) -->
-                                                                                        
-                                                                                    </TextBox>
-                                                                                    <!-- "[[" typed in the cell: pages to link (the menu's controls exist only while it is open) -->
-                                                                                    <Popup IsOpen="{Binding IsLinkMenuOpen}" PlacementTarget="{Binding #CellText}" Placement="BottomEdgeAlignedLeft">
-                                                                                        <ContentControl Content="{Binding LinkMenuPart}">
-                                                                                            <ContentControl.ContentTemplate>
-                                                                                                <DataTemplate DataType="vm:TableCellViewModel">
-                                                                                                    <Border Classes="slashMenu">
-                                                                                                        <ItemsControl ItemsSource="{Binding LinkItems}">
-                                                                                                            <ItemsControl.ItemTemplate>
-                                                                                                                <DataTemplate DataType="vm:LinkItemViewModel">
-                                                                                                                    <Button Classes="slashItem" Classes.highlighted="{Binding IsHighlighted}" Command="{Binding ChooseCommand}">
-                                                                                                                        <DockPanel>
-                                                                                                                            <Panel DockPanel.Dock="Left" Width="18" Margin="0,0,8,0">
-                                                                                                                                <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" HorizontalAlignment="Center" />
-                                                                                                                                <TextBlock Classes="icon" Text="{Binding Glyph}" IsVisible="{Binding HasGlyph}"
-                                                                                                                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-                                                                                                                            </Panel>
-                                                                                                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                                                                                                        </DockPanel>
-                                                                                                                    </Button>
-                                                                                                                </DataTemplate>
-                                                                                                            </ItemsControl.ItemTemplate>
-                                                                                                        </ItemsControl>
-                                                                                                    </Border>
-                                                                                                </DataTemplate>
-                                                                                            </ContentControl.ContentTemplate>
-                                                                                        </ContentControl>
-                                                                                    </Popup>
-                                                                                    <!-- What is drawn over the text, only for the cells that have something: formatted text or a link, a tag, a date,
-                                                                                         a checkbox, a header's icon, a formula's result. A plain text cell has none of it, and a table has hundreds of cells.
-                                                                                         The parts hide while the cell is edited (IsActive), and clicks go through to the TextBox -->
-                                                                                    <ContentControl Content="{Binding OverlayPart}"
-                                                                                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-                                                                                        <ContentControl.ContentTemplate>
-                                                                                            <DataTemplate DataType="vm:TableCellViewModel">
-                                                                                                <Panel>
-                                                                                                    <!-- Links and formatting, shown formatted while the cell isn't edited; a click on a link opens it -->
-                                                                                                    <TextBlock Classes="cellFormatted" Classes.right="{Binding IsRightAligned}"
-                                                                                                               Classes.header="{Binding IsHeader}"
-                                                                                                               IsHitTestVisible="False"
-                                                                                                               behaviors:InlineMarkdownText.Source="{Binding Text}">
-                                                                                                        <TextBlock.IsVisible>
-                                                                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                                                                                <Binding Path="IsFormatted" />
-                                                                                                                <Binding Path="!IsActive" />
-                                                                                                            </MultiBinding>
-                                                                                                        </TextBlock.IsVisible>
-                                                                                                    </TextBlock>
-                                                                                                    <!-- What the column holds: a tag, a date, a checkbox, a header's icon (shown while the cell isn't being edited) -->
-                                                                                                    <Panel IsHitTestVisible="False">
-                                                                                                        <Panel.IsVisible>
-                                                                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                                                                                <Binding Path="ShowsLook" />
-                                                                                                                <Binding Path="!IsActive" />
-                                                                                                            </MultiBinding>
-                                                                                                        </Panel.IsVisible>
-                                                                                                        <Border Classes="tag toned" behaviors:Tone.Name="{Binding Tone}" Margin="8,0"
-                                                                                                                IsVisible="{Binding IsTagCell}">
-                                                                                                            <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
-                                                                                                        </Border>
-                                                                                                        <Border Classes="tag toned tone-gray" Margin="6,0" Padding="6,1" IsVisible="{Binding IsDateCell}">
-                                                                                                            <TextBlock Text="{Binding DateLabel}" TextTrimming="CharacterEllipsis" FontSize="12" />
-                                                                                                        </Border>
-                                                                                                        <TextBlock Classes="icon checkLook" Text="&#xE73E;" IsVisible="{Binding IsChecked}" />
-                                                                                                    </Panel>
-                                                                                                    <!-- A checkbox you can click (a formula's TRUE/FALSE is only shown, below) -->
-                                                                                                    <CheckBox Classes="cellCheck" IsChecked="{Binding IsChecked, Mode=OneWay}" Command="{Binding ToggleCheckCommand}"
-                                                                                                              IsVisible="{Binding CanToggle}" ToolTip.Tip="Click to check or uncheck" />
-                                                                                                    <!-- A header's icon: what its column holds -->
-                                                                                                    <TextBlock Classes="icon headerGlyph" Text="{Binding TypeGlyph}" IsHitTestVisible="False" IsVisible="{Binding HasTypeGlyph}" />
-                                                                                                    <!-- A formula's result (or error) while the cell isn't being edited; clicks go through to the TextBox -->
-                                                                                                    <TextBlock Classes="cellResult" Classes.right="{Binding IsRightAligned}"
-                                                                                                               Classes.error="{Binding IsError}"
-                                                                                                               Classes.header="{Binding IsHeader}"
-                                                                                                               Text="{Binding Display}"
-                                                                                                               IsHitTestVisible="False">
-                                                                                                        <TextBlock.IsVisible>
-                                                                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                                                                                <Binding Path="IsFormula" />
-                                                                                                                <Binding Path="!IsActive" />
-                                                                                                            </MultiBinding>
-                                                                                                        </TextBlock.IsVisible>
-                                                                                                    </TextBlock>
-                                                                                                </Panel>
-                                                                                            </DataTemplate>
-                                                                                        </ContentControl.ContentTemplate>
-                                                                                    </ContentControl>
-                                                                                </Panel>
-                                                                                </Border>
+                                                                                <Border Classes="cell" Classes.referenced="{Binding IsReferenced}" Classes.header="{Binding IsHeader}"
+                                                                                behaviors:CellPicker.IsTarget="True"
+                                                                                behaviors:CellMenu.IsEnabled="True">
+                                                                                <!-- What the cell is made of depends on what it is doing: see the templates at the top of this file -->
+                                                                                <ContentPresenter DataContext="{Binding Presentation}" Content="{Binding}" />
+                                                                            </Border>
                                                                             </DataTemplate>
                                                                         </ItemsControl.ItemTemplate>
                                                                     </ItemsControl>

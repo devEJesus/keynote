@@ -26,8 +26,7 @@ public class TableLinkTests
         await app.SettleAsync();
         var cell = editor.Blocks[0].TableRows[1].Cells[0];
 
-        TextBox Box() => app.Window.GetVisualDescendants().OfType<TextBox>().First(t => t.Classes.Contains("cell") && t.DataContext == cell);
-        Box().Focus();
+        await app.EditCellAsync(cell);
         await app.TypeAsync("[[web");
         await app.WaitUntilAsync(() => cell.IsLinkMenuOpen && cell.LinkItems.Count > 0);
         Assert.Equal("Website refresh", cell.LinkItems[0].Title);

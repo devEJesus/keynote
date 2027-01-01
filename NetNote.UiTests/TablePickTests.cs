@@ -23,9 +23,6 @@ public class TablePickTests
         return (app, editor.Blocks[0]);
     }
 
-    private static TextBox Box(AppUnderTest app, TableCellViewModel cell) =>
-        app.Window.GetVisualDescendants().OfType<TextBox>().First(t => t.Classes.Contains("cell") && t.DataContext == cell);
-
     private static Point Center(AppUnderTest app, Control control) =>
         control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), app.Window)!.Value;
 
@@ -44,14 +41,13 @@ public class TablePickTests
         var (app, table) = await TableAsync([["A", "B"], ["2", "3"], ["4", ""]]);
         await using var _ = app;
         var target = table.TableRows[2].Cells[1];
-        var box = Box(app, target);
-        box.Focus();
+        var box = await app.EditCellAsync(target);
         await app.TypeAsync("=SUM(");
         await app.SettleAsync();
 
         // Press on A2, drag to B2, release: "A2:B2"
-        var a2 = Center(app, Box(app, table.TableRows[1].Cells[0]));
-        var b2 = Center(app, Box(app, table.TableRows[1].Cells[1]));
+        var a2 = Center(app, app.CellBorder(table.TableRows[1].Cells[0]));
+        var b2 = Center(app, app.CellBorder(table.TableRows[1].Cells[1]));
         app.Window.MouseDown(a2, MouseButton.Left);
         app.Window.MouseMove(b2);
         app.Window.MouseUp(b2, MouseButton.Left);
@@ -64,15 +60,14 @@ public class TablePickTests
         Assert.False(table.TableRows[0].Cells[0].IsReferenced);
 
         await app.TypeAsync(")+");
-        app.Window.MouseDown(Center(app, Box(app, table.TableRows[2].Cells[0])), MouseButton.Left);
-        app.Window.MouseUp(Center(app, Box(app, table.TableRows[2].Cells[0])), MouseButton.Left);
+        app.Window.MouseDown(Center(app, app.CellBorder(table.TableRows[2].Cells[0])), MouseButton.Left);
+        app.Window.MouseUp(Center(app, app.CellBorder(table.TableRows[2].Cells[0])), MouseButton.Left);
         await app.SettleAsync();
         Assert.Equal("=SUM(A2:B2)+A3", target.Text);
         Assert.Equal("9", target.Display);
 
         // Leaving the cell: no outlines
-        Box(app, table.TableRows[0].Cells[0]).Focus();
-        await app.SettleAsync();
+        await app.EditCellAsync(table.TableRows[0].Cells[0]);
         Assert.DoesNotContain(table.TableRows.SelectMany(r => r.Cells), c => c.IsReferenced);
     }
 }

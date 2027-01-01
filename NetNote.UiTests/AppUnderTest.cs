@@ -119,6 +119,21 @@ public sealed class AppUnderTest : IAsyncDisposable
         await SettleAsync();
     }
 
+    /// <summary>
+    /// Puts the cursor in a table cell as a click or an arrow key does, and returns its text box: a cell shows text until then.
+    /// </summary>
+    public async Task<TextBox> EditCellAsync(NetNote.ViewModels.TableCellViewModel cell, int? caret = null)
+    {
+        cell.BeginEdit(caret);
+        await WaitUntilAsync(() => Window.FocusManager?.GetFocusedElement() is TextBox { DataContext: NetNote.ViewModels.TableCellViewModel c } && ReferenceEquals(c, cell));
+        await SettleAsync();
+        return (TextBox)Window.FocusManager!.GetFocusedElement()!;
+    }
+
+    /// <summary>The control that is a table cell (its border): there for every cell that is created, edited or not.</summary>
+    public Border CellBorder(NetNote.ViewModels.TableCellViewModel cell) =>
+        Window.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("cell") && ReferenceEquals(b.DataContext, cell));
+
     /// <summary>The TextBox that has the keyboard focus (fails if something else has it).</summary>
     public TextBox FocusedTextBox =>
         Window.FocusManager?.GetFocusedElement() as TextBox ?? throw new InvalidOperationException("No TextBox has the focus.");
