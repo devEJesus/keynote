@@ -489,7 +489,7 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
                 return false; // the TextBox does it (paste in code, select text within the block)
         }
 
-        if (key is BlockKey.Bold or BlockKey.Italic or BlockKey.InlineCode or BlockKey.Strike)
+        if (key is BlockKey.Bold or BlockKey.Italic or BlockKey.InlineCode or BlockKey.Strike or BlockKey.Underline)
         {
             if (HasText && !IsCode)
                 ToggleFormatting(key, caret);
@@ -705,17 +705,18 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
 
     private void ToggleFormatting(BlockKey key, BlockCaret caret)
     {
-        var marker = key switch
+        var (open, close) = key switch
         {
-            BlockKey.Bold => InlineFormatting.Bold,
-            BlockKey.Italic => InlineFormatting.Italic,
-            BlockKey.InlineCode => InlineFormatting.Code,
-            _ => InlineFormatting.Strike
+            BlockKey.Bold => (InlineFormatting.Bold, InlineFormatting.Bold),
+            BlockKey.Italic => (InlineFormatting.Italic, InlineFormatting.Italic),
+            BlockKey.InlineCode => (InlineFormatting.Code, InlineFormatting.Code),
+            BlockKey.Underline => (InlineFormatting.UnderlineOpen, InlineFormatting.UnderlineClose),
+            _ => (InlineFormatting.Strike, InlineFormatting.Strike)
         };
 
         _editor.EndTyping();
         var before = Content;
-        var result = InlineFormatting.Toggle(before, caret.SelectionStart, caret.SelectionEnd, marker);
+        var result = InlineFormatting.Toggle(before, caret.SelectionStart, caret.SelectionEnd, open, close);
 
         SetContent(result.Text);
         SelectionRequest = new TextSelection(result.SelectionStart, result.SelectionEnd);

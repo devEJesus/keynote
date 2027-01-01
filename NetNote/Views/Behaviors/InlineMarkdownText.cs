@@ -70,7 +70,7 @@ public static class InlineMarkdownText
         var decorations = new TextDecorationCollection();
         if (style.HasFlag(InlineStyle.Strike))
             decorations.AddRange(TextDecorations.Strikethrough);
-        if (style.HasFlag(InlineStyle.Link))
+        if (style.HasFlag(InlineStyle.Link) || style.HasFlag(InlineStyle.Underline))
             decorations.AddRange(TextDecorations.Underline);
         if (decorations.Count > 0)
             run.TextDecorations = decorations;

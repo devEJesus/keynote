@@ -13,32 +13,39 @@ public static partial class InlineFormatting
     public const string Italic = "_"; // not "*": it would be ambiguous next to bold's "**"
     public const string Code = "`";
     public const string Strike = "~~";
+    public const string UnderlineOpen = "<u>";
+    public const string UnderlineClose = "</u>";
 
-    public static FormattedText Toggle(string text, int selectionStart, int selectionEnd, string marker)
+    public static FormattedText Toggle(string text, int selectionStart, int selectionEnd, string marker) =>
+        Toggle(text, selectionStart, selectionEnd, marker, marker);
+
+    /// <summary>The same with a different marker before and after (underline: "&lt;u&gt;" and "&lt;/u&gt;").</summary>
+    public static FormattedText Toggle(string text, int selectionStart, int selectionEnd, string open, string close)
     {
         var start = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, text.Length);
         var end = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, text.Length);
-        var m = marker.Length;
+        var o = open.Length;
+        var c = close.Length;
 
         // Markers right around the selection: remove them
-        if (start >= m && end + m <= text.Length
-            && text.AsSpan(start - m, m).SequenceEqual(marker) && text.AsSpan(end, m).SequenceEqual(marker))
+        if (start >= o && end + c <= text.Length
+            && text.AsSpan(start - o, o).SequenceEqual(open) && text.AsSpan(end, c).SequenceEqual(close))
         {
-            var unwrapped = text.Remove(end, m).Remove(start - m, m);
-            return new FormattedText(unwrapped, start - m, end - m);
+            var unwrapped = text.Remove(end, c).Remove(start - o, o);
+            return new FormattedText(unwrapped, start - o, end - o);
         }
 
         // The selection includes the markers: remove them
-        if (end - start >= 2 * m
-            && text.AsSpan(start, m).SequenceEqual(marker) && text.AsSpan(end - m, m).SequenceEqual(marker))
+        if (end - start >= o + c
+            && text.AsSpan(start, o).SequenceEqual(open) && text.AsSpan(end - c, c).SequenceEqual(close))
         {
-            var unwrapped = text.Remove(end - m, m).Remove(start, m);
-            return new FormattedText(unwrapped, start, end - 2 * m);
+            var unwrapped = text.Remove(end - c, c).Remove(start, o);
+            return new FormattedText(unwrapped, start, end - o - c);
         }
 
         // Otherwise wrap; with nothing selected the caret lands between the markers, ready to type
-        var wrapped = text.Insert(end, marker).Insert(start, marker);
-        return new FormattedText(wrapped, start + m, end + m);
+        var wrapped = text.Insert(end, close).Insert(start, open);
+        return new FormattedText(wrapped, start + o, end + o);
     }
 
     /// <summary>
@@ -156,9 +163,10 @@ public static partial class InlineFormatting
     [GeneratedRegex("<mark class=\"nn-(?<tone>[a-z]+)\">(?<inner>.*?)</mark>", RegexOptions.Singleline)]
     private static partial Regex MarkWrapper();
 
-    [GeneratedRegex("</?span( class=\"nn-[a-z]+\")?>")]
+    // The tags a tone must not reach across: the other kind of tone tag, and underline's (its tags would overlap the tone's)
+    [GeneratedRegex("</?(?:span( class=\"nn-[a-z]+\")?|u)>")]
     private static partial Regex SpanTag();
 
-    [GeneratedRegex("</?mark( class=\"nn-[a-z]+\")?>")]
+    [GeneratedRegex("</?(?:mark( class=\"nn-[a-z]+\")?|u)>")]
     private static partial Regex MarkTag();
 }

@@ -449,8 +449,32 @@
                 </StackPanel>
 
                 <!-- Where the page is: its parents (click to open one), then the page -->
-                <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="{Binding ShowsEditor}">
-                    <ItemsControl ItemsSource="{Binding Editor.Breadcrumb, FallbackValue={x:Null}}"
+                <!-- Clipped to the room there is (the buttons are docked on the right); long titles and paths don't run under them -->
+                <StackPanel Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="{Binding ShowsEditor}" ClipToBounds="True">
+                    <!-- More parents than fit: the farther ones are behind this button -->
+                    <StackPanel Orientation="Horizontal" IsVisible="{Binding Editor.HasHiddenBreadcrumb, FallbackValue=False}"
+                                chrome:WindowDecorationProperties.ElementRole="User">
+                        <Button Classes="tool" Content="&#x2026;" ToolTip.Tip="Show the pages above">
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedLeft">
+                                    <ItemsControl ItemsSource="{Binding Editor.HiddenBreadcrumb, FallbackValue={x:Null}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="vm:PageNodeViewModel">
+                                                <Button Classes="tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                        Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenPageNodeCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <TextBlock Classes="icon" Text="&#xE76C;" FontSize="9" Margin="2,0"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Editor.VisibleBreadcrumb, FallbackValue={x:Null}}"
                                   chrome:WindowDecorationProperties.ElementRole="User">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -460,9 +484,11 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="vm:PageNodeViewModel">
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Classes="tool" Content="{Binding Title}"
+                                    <Button Classes="tool"
                                             Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenPageNodeCommand}"
-                                            CommandParameter="{Binding}" />
+                                            CommandParameter="{Binding}">
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="120" />
+                                    </Button>
                                     <TextBlock Classes="icon" Text="&#xE76C;" FontSize="9" Margin="2,0"
                                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                 </StackPanel>
@@ -472,7 +498,7 @@
                     <TextBlock Text="{Binding Editor.Page.Icon, FallbackValue={x:Null}}" Margin="6,0,0,0" VerticalAlignment="Center"
                                IsVisible="{Binding Editor.Page.HasIcon, FallbackValue=False}" />
                     <TextBlock Text="{Binding Editor.Page.Title, FallbackValue={x:Null}}" Margin="6,0,0,0" VerticalAlignment="Center"
-                               FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="320"
+                               FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="260"
                                Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                 </StackPanel>
                 <TextBlock Text="Tasks" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13" IsVisible="{Binding ShowsTasks}"

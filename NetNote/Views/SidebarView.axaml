@@ -112,8 +112,10 @@
         </DockPanel>
 
         <!-- Drag a page onto another to nest it; onto empty space to move it to the top level -->
+        <!-- No sideways scroll: a long title is cut with "..." instead of making the tree wider than the sidebar -->
         <TreeView ItemsSource="{Binding RootPages}"
                   SelectedItem="{Binding SelectedPage, Mode=TwoWay}"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                   behaviors:PageDragDrop.Handler="{Binding}"
                   Margin="6,0">
 
@@ -162,16 +164,16 @@
                                   ItemsSource="{Binding Children}">
                     <Panel>
                         <!-- Normal mode: icon (if any) and title -->
-                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding !IsEditing}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding !IsEditing}">
                             <Panel Width="18">
                                 <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" VerticalAlignment="Center" HorizontalAlignment="Center" />
                                 <TextBlock Classes="icon" Text="&#xE7C3;" IsVisible="{Binding !HasIcon}"
                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                             </Panel>
-                            <TextBlock Text="{Binding Title}"
+                            <TextBlock Grid.Column="1" Text="{Binding Title}"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                        </Grid>
 
                         <!-- Rename mode: Enter saves, Esc cancels, clicking elsewhere saves -->
                         <TextBox Text="{Binding EditTitle, Mode=TwoWay}"

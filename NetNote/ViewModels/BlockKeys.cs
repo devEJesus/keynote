@@ -18,6 +18,7 @@ public enum BlockKey
     Italic,     // Ctrl+I
     InlineCode, // Ctrl+E
     Strike,     // Ctrl+Shift+X
+    Underline,  // Ctrl+U
     Paste,      // Ctrl+V, Shift+Insert
     SelectUp,   // Shift+Up: on the first line, starts selecting blocks
     SelectDown  // Shift+Down: on the last line

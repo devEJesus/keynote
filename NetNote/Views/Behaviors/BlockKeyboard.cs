@@ -68,6 +68,7 @@ public static class BlockKeyboard
             (Key.I, KeyModifiers.Control) => BlockKey.Italic,
             (Key.E, KeyModifiers.Control) => BlockKey.InlineCode,
             (Key.X, KeyModifiers.Control | KeyModifiers.Shift) => BlockKey.Strike,
+            (Key.U, KeyModifiers.Control) => BlockKey.Underline,
             (Key.V, KeyModifiers.Control) => BlockKey.Paste,
             (Key.Insert, KeyModifiers.Shift) => BlockKey.Paste,
             (Key.Up, KeyModifiers.Shift) => BlockKey.SelectUp,

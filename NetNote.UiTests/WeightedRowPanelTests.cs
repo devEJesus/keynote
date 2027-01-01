@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Controls;
 using NetNote.Views.Controls;
 
 namespace NetNote.UiTests;
@@ -29,6 +31,51 @@ public class WeightedRowPanelTests
         var tight = WeightedRowPanel.Share(100, [1, 1], [150, 50]);
         Assert.Equal(75, tight[0], 6);
         Assert.Equal(25, tight[1], 6);
+    }
+
+    private static WeightedRowPanel RowOf(double[] mins)
+    {
+        var row = new WeightedRowPanel();
+        foreach (var _ in mins)
+            row.Children.Add(new Border());
+        WeightedRowPanel.SetWeights(row, mins.Select(_ => 1.0).ToArray());
+        WeightedRowPanel.SetMinWidths(row, mins);
+        return row;
+    }
+
+    [Fact]
+    public void ARow_IsNeverNarrowerThanItsColumnsNeed_SoAWideTableScrollsInsteadOfSqueezing()
+    {
+        var row = RowOf([150, 150, 150, 150]); // 600 needed
+        row.Measure(new Size(400, 30));
+        row.Arrange(new Rect(0, 0, 400, 30));
+
+        Assert.Equal(600, row.ArrangedWidths.Sum(), 6);   // wider than the 400 it was offered: the scroller around it shows a bar
+        Assert.All(row.ArrangedWidths, w => Assert.True(w >= 150 - 1e-9));
+    }
+
+    [Fact]
+    public void ARow_WithRoomToSpare_FillsWhatItIsGiven()
+    {
+        var row = RowOf([100, 100]);
+        row.Measure(new Size(800, 30));
+        row.Arrange(new Rect(0, 0, 800, 30));
+
+        Assert.Equal(800, row.ArrangedWidths.Sum(), 6);
+    }
+
+    [Fact]
+    public void MeasuredWithoutALimit_ARowUsesTheWidthTheScrollerShows_OrItsMinimums()
+    {
+        var row = RowOf([100, 100]);
+        WeightedRowPanel.SetAvailableWidth(row, 700);
+        row.Measure(new Size(double.PositiveInfinity, 30));
+        Assert.Equal(700, row.DesiredSize.Width, 6);
+
+        var tight = RowOf([300, 300]);
+        WeightedRowPanel.SetAvailableWidth(tight, 400);
+        tight.Measure(new Size(double.PositiveInfinity, 30));
+        Assert.Equal(600, tight.DesiredSize.Width, 6); // the minimums win
     }
 
     [Fact]

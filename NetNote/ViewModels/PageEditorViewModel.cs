@@ -172,6 +172,17 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         }
     }
 
+    /// <summary>How many of the page's parents the top bar names; the ones above them are behind a "..." (there is room for little).</summary>
+    public const int VisibleCrumbs = 2;
+
+    /// <summary>The parents the top bar shows: the nearest ones.</summary>
+    public IReadOnlyList<PageNodeViewModel> VisibleBreadcrumb => Breadcrumb.Skip(Math.Max(0, Breadcrumb.Count - VisibleCrumbs)).ToList();
+
+    /// <summary>The farther parents, top-level first, listed by the "..." button.</summary>
+    public IReadOnlyList<PageNodeViewModel> HiddenBreadcrumb => Breadcrumb.Take(Math.Max(0, Breadcrumb.Count - VisibleCrumbs)).ToList();
+
+    public bool HasHiddenBreadcrumb => Breadcrumb.Count > VisibleCrumbs;
+
     // ---------- Project ----------
 
     private readonly ProjectService _projects;

@@ -43,6 +43,7 @@ public partial class ShortcutsViewModel : ViewModelBase
             new("Ctrl+B", "Bold (**text**)"),
             new("Ctrl+I", "Italic (_text_)"),
             new("Ctrl+E", "`Code`"),
+            new("Ctrl+U", "Underline"),
             new("Ctrl+Shift+X", "~~Strikethrough~~"),
             new("[text](https://...)", "Link; a click opens it"),
             new("[[  @", "Link to a page (type to filter, Enter to insert; a new title creates the page). In a to-do, @ also sets the due date"),

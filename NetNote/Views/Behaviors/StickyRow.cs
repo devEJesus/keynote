@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 
@@ -62,7 +63,9 @@ public static class StickyRow
     private static void Attach(Control row)
     {
         Detach(row);
-        if (row.FindAncestorOfType<ScrollViewer>() is not { } scroll)
+        // The page's scroller: the nearest one that scrolls up and down (a wide table has a sideways one of its own)
+        var scroll = row.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault(s => s.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled);
+        if (scroll is null)
             return;
 
         EventHandler<ScrollChangedEventArgs> handler = (_, _) => Update(row, scroll);

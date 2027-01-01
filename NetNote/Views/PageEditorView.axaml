@@ -1071,7 +1071,10 @@
                                                                        IsVisible="{Binding ActiveCell.IsFormula, FallbackValue=False}" />
                                                         </StackPanel>
                                                     </Border>
-                                                    <StackPanel controls:WeightedRowPanel.Weights="{Binding TableWeights}" controls:WeightedRowPanel.MinWidths="{Binding TableMinWidths}">
+                                                    <!-- A table with more columns than the page has room for scrolls sideways (the bar shows only then) -->
+                                                    <ScrollViewer x:Name="TableScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+<StackPanel controls:WeightedRowPanel.Weights="{Binding TableWeights}" controls:WeightedRowPanel.MinWidths="{Binding TableMinWidths}"
+                                                                      controls:WeightedRowPanel.AvailableWidth="{Binding Viewport.Width, ElementName=TableScroller, Converter={x:Static converters:SubtractConverter.Instance}, ConverterParameter=24}">
                                                     <!-- Column letters for formulas, over the columns (the row numbers' width is left free first) -->
                                                     <DockPanel>
                                                         <Border DockPanel.Dock="Left" Classes="rowNumberSpace" />
@@ -1261,6 +1264,7 @@
                                                         </ItemsControl>
                                                     </Border>
                                                 </StackPanel>
+                                                    </ScrollViewer>
                                                 </DockPanel>
                                             </DataTemplate>
                                         </ContentControl.ContentTemplate>
@@ -1321,6 +1325,10 @@
                                                                         <Button Classes="toolbarButton" ToolTip.Tip="Code (Ctrl+E)" Command="{Binding FormatSelectionCommand}"
                                                                                 CommandParameter="{x:Static vm:BlockKey.InlineCode}">
                                                                             <TextBlock Classes="icon" Text="&#xE943;" />
+                                                                        </Button>
+                                                                        <Button Classes="toolbarButton" ToolTip.Tip="Underline (Ctrl+U)" Command="{Binding FormatSelectionCommand}"
+                                                                                CommandParameter="{x:Static vm:BlockKey.Underline}">
+                                                                            <TextBlock Text="U" TextDecorations="Underline" />
                                                                         </Button>
                                                                         <Button Classes="toolbarButton" ToolTip.Tip="Strikethrough (Ctrl+Shift+X)" Command="{Binding FormatSelectionCommand}"
                                                                                 CommandParameter="{x:Static vm:BlockKey.Strike}">

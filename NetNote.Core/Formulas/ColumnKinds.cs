@@ -95,7 +95,7 @@ public static class ColumnKinds
                 ColumnKind.Checkbox => 44.0,
                 ColumnKind.Date => data.Any(v => v.Contains(':') || v.Contains('→')) ? 160 : 114,
                 ColumnKind.Tag => Math.Min(170, data.Select(v => v.Length).DefaultIfEmpty(0).Max() * 7.2 + 34),
-                ColumnKind.Number => 56.0,
+                ColumnKind.Number => Math.Min(150, Math.Max(56, data.Select(v => v.Length).DefaultIfEmpty(0).Max() * perChar + padding)),
                 _ => 64.0
             };
 

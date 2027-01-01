@@ -24,14 +24,28 @@ public sealed class WeightedRowPanel : Panel
     public static IReadOnlyList<double>? GetMinWidths(Control control) => control.GetValue(MinWidthsProperty);
     public static void SetMinWidths(Control control, IReadOnlyList<double>? value) => control.SetValue(MinWidthsProperty, value);
 
+    /// <summary>
+    /// The width the table is shown in (the visible part of the scroller it is in). The panel is measured without a limit there, and
+    /// this is the width the columns share (and the text wraps at). Inherited, so the table sets it once.
+    /// </summary>
+    public static readonly AttachedProperty<double> AvailableWidthProperty =
+        AvaloniaProperty.RegisterAttached<WeightedRowPanel, Control, double>("AvailableWidth", 0, inherits: true);
+
+    public static double GetAvailableWidth(Control control) => control.GetValue(AvailableWidthProperty);
+    public static void SetAvailableWidth(Control control, double value) => control.SetValue(AvailableWidthProperty, value);
+
     static WeightedRowPanel()
     {
-        AffectsMeasure<WeightedRowPanel>(WeightsProperty, MinWidthsProperty);
-        AffectsArrange<WeightedRowPanel>(WeightsProperty, MinWidthsProperty);
+        AffectsMeasure<WeightedRowPanel>(WeightsProperty, MinWidthsProperty, AvailableWidthProperty);
+        AffectsArrange<WeightedRowPanel>(WeightsProperty, MinWidthsProperty, AvailableWidthProperty);
     }
 
     /// <summary>The widths the columns were given the last time the row was arranged.</summary>
     public IReadOnlyList<double> ArrangedWidths { get; private set; } = [];
+
+    // The least width the columns need together (zero when no minimums are known)
+    private double MinimumTotal() =>
+        GetMinWidths(this) is { } m && m.Count == Children.Count ? m.Sum() : 0;
 
     private double[] Widths(double total)
     {
@@ -86,8 +100,13 @@ public sealed class WeightedRowPanel : Panel
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        // With no width to share (measured to fit its content) use a width the content can wrap in
-        var total = double.IsInfinity(availableSize.Width) ? 120.0 * Children.Count : availableSize.Width;
+        // Never narrower than the columns need: a table with many columns is wider than the page and scrolls sideways, instead of
+        // squeezing every column until the headers break one letter per line. With no width given (measured inside a scroller) the
+        // columns share the width the scroller shows; without that either, a width the content can wrap in
+        var basis = double.IsInfinity(availableSize.Width)
+            ? GetAvailableWidth(this) is var shown and > 0 ? shown : 120.0 * Children.Count
+            : availableSize.Width;
+        var total = Math.Max(basis, MinimumTotal());
         var widths = Widths(total);
         var height = 0.0;
         for (var i = 0; i < Children.Count; i++)
@@ -101,7 +120,8 @@ public sealed class WeightedRowPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        var widths = Widths(finalSize.Width);
+        var total = Math.Max(finalSize.Width, MinimumTotal());
+        var widths = Widths(total);
         ArrangedWidths = widths;
         var x = 0.0;
         for (var i = 0; i < Children.Count; i++)
