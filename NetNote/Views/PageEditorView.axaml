@@ -532,7 +532,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
             <Setter Property="TextAlignment" Value="Center" />
         </Style>
-        <Style Selector="DockPanel.nonText:pointerover TextBlock.rowNumber, DockPanel.nonText:pointerover TextBlock.columnName, DockPanel.nonText:focus-within TextBlock.rowNumber, DockPanel.nonText:focus-within TextBlock.columnName">
+        <Style Selector="DockPanel.nonText:pointerover TextBlock.rowNumber, DockPanel.nonText:pointerover TextBlock.columnName">
             <Setter Property="Opacity" Value="1" />
         </Style>
         <Style Selector="TextBlock.rowNumber">
@@ -762,7 +762,7 @@
 
 
     <Panel>
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer x:Name="PageScroller" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
         <!-- The cover: a banner over the title (a gradient, or a picture) -->
         <Border Classes="cover" Height="190" IsVisible="{Binding Page.HasCover}" ClipToBounds="True"
@@ -782,7 +782,7 @@
             </Panel>
         </Border>
         <!-- Content column: comfortable reading width, left-aligned like Notion -->
-        <StackPanel Classes="pageColumn" Margin="56,28,56,160" MaxWidth="{DynamicResource PageMaxWidth}" HorizontalAlignment="Center" Spacing="2">
+        <StackPanel x:Name="PageColumn" Classes="pageColumn" Margin="56,28,56,160" MaxWidth="{DynamicResource PageMaxWidth}" HorizontalAlignment="Center" Spacing="2">
 
             <!-- Above the title: the page icon. Time, timer, favorite and history are in the top bar -->
             <StackPanel Classes="pageHeader" Classes.covered="{Binding Page.HasCover}" Spacing="2">
@@ -1149,10 +1149,17 @@
                                     </ContentControl>
 
                                     <!-- Table: grid of cells; right-click a cell for row/column actions -->
-                                    <ContentControl Content="{Binding TablePart}">
+                                    <ContentControl Content="{Binding TablePart}" ClipToBounds="False">
                                         <ContentControl.ContentTemplate>
                                             <DataTemplate DataType="vm:BlockViewModel">
-                                                <DockPanel Classes="nonText" IsVisible="{Binding IsTable}" Background="Transparent" Margin="0,6">
+                                                <DockPanel Classes="nonText" IsVisible="{Binding IsTable}" Background="Transparent">
+                                                    <DockPanel.Margin>
+                                                        <MultiBinding Converter="{x:Static converters:BreakoutMarginConverter.Instance}">
+                                                            <Binding Path="Bounds.Width" ElementName="PageScroller" />
+                                                            <Binding Path="Bounds.Width" ElementName="PageColumn" />
+                                                            <Binding Path="TableColumns.Count" />
+                                                        </MultiBinding>
+                                                    </DockPanel.Margin>
                                                     <Button DockPanel.Dock="Right" Classes="remove" Content="&#x2715;"
                                                             ToolTip.Tip="Remove table" Command="{Binding RemoveCommand}" />
                                                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
