@@ -41,6 +41,19 @@ public static partial class NotionLinks
         return match.Success ? match.Groups["id"].Value.ToLowerInvariant() : null;
     }
 
+    /// <summary>
+    /// The id in the path of a relation in a database's CSV: the page's file ("… 0123….md"), or, as some exports write it for
+    /// the pages of a database, the database's file ("… 0123….csv"). Null for anything else.
+    /// </summary>
+    public static string? IdOfRelationPath(string path)
+    {
+        var match = RelationFileId().Match(path.Trim());
+        return match.Success ? match.Groups["id"].Value.ToLowerInvariant() : null;
+    }
+
+    [GeneratedRegex(@"(?<id>[0-9a-fA-F]{32})\.(?:md|csv)$", RegexOptions.IgnoreCase)]
+    private static partial Regex RelationFileId();
+
     /// <summary>The address without Notion's "?pvs=21" tracking parameter.</summary>
     public static string Tidy(string url) => PvsLast().Replace(PvsFirst().Replace(url, "?"), "");
 

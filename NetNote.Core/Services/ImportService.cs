@@ -207,7 +207,11 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
         }
 
         if (run.Notion)
+        {
+            if (file.TitleFromHeading)
+                parsed = NotionProperties.Lift(parsed);
             parsed = await EmbedDatabasesAsync(parsed, folder, run, ct);
+        }
 
         if (parsed.Count > 0)
             await blocks.InsertParsedAsync(file.Page.Id, null, parsed, link => ResolveFile(folder, link), ct);
@@ -281,6 +285,12 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
             }
     }
 
+    // What Notion calls a database view nobody named (no heading over its table)
+    private static readonly HashSet<string> UntitledNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Untitled", "Sem título", "Sin título", "Sans titre", "Ohne Titel", "Senza titolo", "Naamloos"
+    };
+
     private async Task<List<ParsedBlock>> EmbedDatabasesAsync(List<ParsedBlock> parsed, string folder, Run run, CancellationToken ct)
     {
         var result = new List<ParsedBlock>(parsed.Count);
@@ -292,7 +302,7 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
             {
                 // Like Notion: the database's name over its table
                 var name = link.Groups["name"].Value.Trim();
-                if (name.Length > 0)
+                if (name.Length > 0 && !UntitledNames.Contains(name))
                     result.Add(new ParsedBlock(BlockType.Heading, name, new BlockProps { Level = 3 }, block.Depth));
                 result.AddRange(await TablesAsync(data, run, block.Depth, rowPages: null, ct));
             }

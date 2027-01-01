@@ -28,8 +28,23 @@ public static partial class NotionCsv
                 row[c] = row[c] switch { "Yes" => "TRUE", "No" => "FALSE", var other => other };
         }
 
+        // Numbers written with a decimal comma ("3,5") are numbers
+        for (var c = 0; c < columns; c++)
+        {
+            var values = cleaned.Skip(1).Where(r => c < r.Length && r[c].Length > 0).Select(r => r[c]).ToList();
+            if (values.Count == 0 || !values.All(v => DecimalComma().IsMatch(v)) || !values.Any(v => v.Contains(',')))
+                continue;
+
+            foreach (var row in cleaned.Skip(1).Where(r => c < r.Length))
+                row[c] = row[c].Replace(',', '.');
+        }
+
         return cleaned;
     }
+
+    // "3,5", "-0,25", "12" (a column of these has decimal commas)
+    [GeneratedRegex(@"^-?\d+(,\d+)?$")]
+    private static partial Regex DecimalComma();
 
     private static string CleanCell(string cell, Func<string, Guid?> pageFor)
     {
@@ -78,7 +93,7 @@ public static partial class NotionCsv
             start = match.Index + match.Length;
 
             var url = match.Groups["url"].Value;
-            var id = url.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? NotionLinks.IdOf(url) : NotionLinks.IdOfFile(url);
+            var id = url.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? NotionLinks.IdOf(url) : NotionLinks.IdOfRelationPath(url);
             var page = id is not null ? pageFor(id) : null;
             items.Add(page is { } linked && title.Length > 0 ? PageLinks.Markdown(title, linked) : title);
         }
@@ -94,7 +109,7 @@ public static partial class NotionCsv
     [GeneratedRegex(
         @" \((?<url>https?://(?:[\w-]+\.)?(?:notion\.so|notion\.com|notion\.site)/[^)\s]*|[^()
 
-]*[0-9a-f]{32}\.md)\)",
+]*[0-9a-f]{32}\.(?:md|csv))\)",
         RegexOptions.IgnoreCase)]
     private static partial Regex NotionRelation();
 }
