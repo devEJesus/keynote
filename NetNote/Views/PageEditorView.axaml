@@ -1178,7 +1178,7 @@
                                                         </StackPanel>
                                                     </Border>
                                                     <!-- A table with more columns than the page has room for scrolls sideways (the bar shows only then) -->
-                                                    <ScrollViewer x:Name="TableScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                                    <ScrollViewer x:Name="TableScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="0,0,0,10">
 <StackPanel controls:WeightedRowPanel.Weights="{Binding TableWeights}" controls:WeightedRowPanel.MinWidths="{Binding TableMinWidths}"
                                                                       controls:WeightedRowPanel.AvailableWidth="{Binding Viewport.Width, ElementName=TableScroller, Converter={x:Static converters:SubtractConverter.Instance}, ConverterParameter=24}">
                                                     <!-- Column letters for formulas, over the columns (the row numbers' width is left free first) -->

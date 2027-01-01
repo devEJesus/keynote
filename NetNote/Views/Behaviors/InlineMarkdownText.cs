@@ -67,10 +67,18 @@ public static class InlineMarkdownText
         if (style.HasFlag(InlineStyle.Italic))
             run.FontStyle = FontStyle.Italic;
 
+        // In a table cell a link is the page's name, like Notion shows it: the text's own colour and a faint underline
+        var inCell = style.HasFlag(InlineStyle.Link) && textBlock.Classes.Contains("cellFormatted");
+
         var decorations = new TextDecorationCollection();
         if (style.HasFlag(InlineStyle.Strike))
             decorations.AddRange(TextDecorations.Strikethrough);
-        if (style.HasFlag(InlineStyle.Link) || style.HasFlag(InlineStyle.Underline))
+        if (inCell)
+        {
+            var faint = textBlock.TryFindResource("TextFillColorTertiaryBrush", textBlock.ActualThemeVariant, out var line) ? line as IBrush : null;
+            decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, Stroke = faint, StrokeThickness = 1 });
+        }
+        else if (style.HasFlag(InlineStyle.Link) || style.HasFlag(InlineStyle.Underline))
             decorations.AddRange(TextDecorations.Underline);
         if (decorations.Count > 0)
             run.TextDecorations = decorations;
@@ -83,7 +91,7 @@ public static class InlineMarkdownText
                 run.Background = background as IBrush;
         }
 
-        if (style.HasFlag(InlineStyle.Link)
+        if (style.HasFlag(InlineStyle.Link) && !inCell
             && textBlock.TryFindResource("AccentTextFillColorPrimaryBrush", textBlock.ActualThemeVariant, out var accent))
             run.Foreground = accent as IBrush;
 
