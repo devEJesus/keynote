@@ -10,7 +10,8 @@ public enum InlineStyle
     Italic = 2,
     Code = 4,
     Strike = 8,
-    Link = 16
+    Link = 16,
+    Underline = 32
 }
 
 /// <summary>
@@ -59,6 +60,13 @@ public static class InlineMarkdown
             if (closing.TryGetValue(m, out var closeLength))
             {
                 m += closeLength;
+                continue;
+            }
+
+            if (markdown[m] == '<' && TryUnderline(markdown, m, out _, out var underlineEnd))
+            {
+                closing[underlineEnd - UnderlineClose.Length] = UnderlineClose.Length;
+                m += UnderlineOpen.Length; // just after the opening tag
                 continue;
             }
 
@@ -154,6 +162,15 @@ public static class InlineMarkdown
                 continue;
             }
 
+            // <u>underlined</u> (how Notion exports underline)
+            if (c == '<' && TryUnderline(text, i, out var underlined, out var underlineEnd))
+            {
+                Flush();
+                Parse(underlined, style | InlineStyle.Underline, ink, mark, spans);
+                i = underlineEnd;
+                continue;
+            }
+
             // <span class="nn-blue">text</span> and <mark class="nn-yellow">text</mark>
             if (c == '<' && TryTone(text, i, out var isMark, out var tone, out var toneInner, out var toneEnd))
             {
@@ -196,6 +213,26 @@ public static class InlineMarkdown
 
         Flush();
     }
+
+    /// <summary>"&lt;u&gt;text&lt;/u&gt;" starting at <paramref name="start"/>: the text inside and where it ends.</summary>
+    internal static bool TryUnderline(string text, int start, out string inner, out int end)
+    {
+        inner = "";
+        end = 0;
+        if (string.CompareOrdinal(text, start, UnderlineOpen, 0, UnderlineOpen.Length) != 0)
+            return false;
+
+        var close = text.IndexOf(UnderlineClose, start + UnderlineOpen.Length, StringComparison.Ordinal);
+        if (close < 0)
+            return false;
+
+        inner = text[(start + UnderlineOpen.Length)..close];
+        end = close + UnderlineClose.Length;
+        return true;
+    }
+
+    private const string UnderlineOpen = "<u>";
+    private const string UnderlineClose = "</u>";
 
     /// <summary>
     /// A marker pair starting at <paramref name="start"/>: "**word**". Like Markdown, the text right inside

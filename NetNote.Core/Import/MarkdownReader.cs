@@ -17,7 +17,8 @@ public static partial class MarkdownReader
 {
     public static IReadOnlyList<ParsedBlock> Read(string markdown)
     {
-        var lines = markdown.ReplaceLineEndings("\n").Split('\n');
+        // Notion's overlapping bold and underline are repaired line by line before anything reads the markers
+        var lines = markdown.ReplaceLineEndings("\n").Split('\n').Select(InlineOverlaps.Fix).ToArray();
         var blocks = new List<ParsedBlock>();
         var listIndents = new List<int>(); // indentation of the open list levels, to turn indentation into depth
 

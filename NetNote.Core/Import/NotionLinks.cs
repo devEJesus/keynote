@@ -31,6 +31,16 @@ public static partial class NotionLinks
         return segment.Length >= 32 && HexId().IsMatch(segment[^32..]) ? segment[^32..].ToLowerInvariant() : null;
     }
 
+    /// <summary>
+    /// The id of the page a file of the export is (32 lower-case hex digits before ".md"): "Projetos/Março 32555ce8…a.md", also with
+    /// the folder names URL-encoded ("Mar%C3%A7o%2032555ce8…a.md"). Null for anything else.
+    /// </summary>
+    public static string? IdOfFile(string path)
+    {
+        var match = FileId().Match(path.Trim());
+        return match.Success ? match.Groups["id"].Value.ToLowerInvariant() : null;
+    }
+
     /// <summary>The address without Notion's "?pvs=21" tracking parameter.</summary>
     public static string Tidy(string url) => PvsLast().Replace(PvsFirst().Replace(url, "?"), "");
 
@@ -49,6 +59,9 @@ public static partial class NotionLinks
                 ? $"]({PageLinks.UrlFor(page)})"
                 : $"]({Tidy(url)})";
         });
+
+    [GeneratedRegex(@"(?<id>[0-9a-fA-F]{32})\.md$", RegexOptions.IgnoreCase)]
+    private static partial Regex FileId();
 
     [GeneratedRegex("^[0-9a-fA-F]{32}$")]
     private static partial Regex HexId();

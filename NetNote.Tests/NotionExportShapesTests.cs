@@ -183,6 +183,51 @@ public class NotionExportShapesTests
     }
 
     [Fact]
+    public async Task AnExport_WhoseFoldersLackTheNotionId_StillJoinsEachPageToItsSubpages()
+    {
+        // As a real export came: "Dash <id>.md" next to a folder "Dash", and inside it "Projetos <id>.csv" next to "Projetos/" (rows' pages)
+        const string idDash = "32555ce880e780768083cef46d4bc97c", idProjects = "32555ce880e780939115e889d0dbe668";
+        const string idHours = "32555ce880e780cbba37d3c253a96262", idMarch = "32555ce880e780d683afd3880f9a076a";
+        const string idRowPage = "42155ce880e780d3b344ff4b94051cc0";
+        await using var db = await TestDatabase.CreateAsync();
+        var zip = Zip(db, "ExportBlock-7a63a97f-e3df-4fc1-a452-976c596fc8fa", new()
+        {
+            [$"Dash {idDash}.md"] = $"# Dash\n\n[Projetos](Dash/Projetos%20{idProjects}.csv)\n\n[Registo Horas](Dash/Registo%20Horas%20{idHours}.csv)\n",
+            [Path.Combine("Dash", $"Projetos {idProjects}.csv")] = "Projeto,Estado\nMundial 2027,Aberto\n",
+            [Path.Combine("Dash", $"Projetos {idProjects}_all.csv")] =
+                $"Projeto,Estado,Registo Horas\nMundial 2027,Aberto,\"Março (Dash/Registo%20Horas/Mar%C3%A7o%20{idMarch}.md)\"\n",
+            [Path.Combine("Dash", "Projetos", $"Mundial 2027 {idRowPage}.md")] = "# Mundial 2027\n\nCliente: FAP\n",
+            [Path.Combine("Dash", $"Registo Horas {idHours}.csv")] = "Nome\nMarço\n",
+            [Path.Combine("Dash", "Registo Horas", $"Março {idMarch}.md")] = "# Março\n\nHoras\n"
+        });
+
+        var dash = await db.Import.ImportNotionZipAsync(zip);
+
+        // One page "Dash" (not a page and a second, folder page beside it), holding the two databases as pages
+        Assert.Equal("Dash", dash.Title);
+        Assert.Null(dash.ParentId);
+        Assert.Equal(["Dash"], (await db.Pages.GetChildrenAsync(null)).Select(p => p.Title));
+        var databases = await db.Pages.GetChildrenAsync(dash.Id);
+        Assert.Equal(["Projetos", "Registo Horas"], databases.Select(p => p.Title));
+
+        // Each keeps its rows' pages as subpages, and the table's titles link to them
+        var mundial = Assert.Single(await db.Pages.GetChildrenAsync(databases[0].Id));
+        var march = Assert.Single(await db.Pages.GetChildrenAsync(databases[1].Id));
+        Assert.Equal(["Mundial 2027"], [mundial.Title]);
+        var projects = Assert.Single(await db.Blocks.GetByPageAsync(databases[0].Id), b => b.Type == BlockType.Table).Props.Rows!;
+        Assert.Equal(PageLinks.Markdown("Mundial 2027", mundial.Id), projects[1][0]);
+
+        // The relation column names its target page and links to it, with no file path left in the cell
+        Assert.Equal(PageLinks.Markdown("Março", march.Id), projects[1][2]);
+        Assert.DoesNotContain(".md", projects[1][2]);
+
+        // And Dash links to both databases
+        var links = (await db.Blocks.GetByPageAsync(dash.Id)).Select(b => b.Content).ToList();
+        Assert.Contains($"[Projetos]({PageLinks.UrlFor(databases[0].Id)})", links);
+        Assert.Contains($"[Registo Horas]({PageLinks.UrlFor(databases[1].Id)})", links);
+    }
+
+    [Fact]
     public async Task NotionLinksToImportedPages_BecomePageLinks()
     {
         await using var db = await TestDatabase.CreateAsync();
@@ -262,6 +307,46 @@ public class NotionExportShapesTests
     [InlineData("https://www.notion.so/abc?pvs=4&x=1", "https://www.notion.so/abc?x=1")]
     [InlineData("https://example.com/?pvs=21x", "https://example.com/?pvs=21x")]
     public void NotionLinks_Tidy(string url, string expected) => Assert.Equal(expected, NotionLinks.Tidy(url));
+
+    [Theory]
+    [InlineData("14.850000000000001", "14.85")]
+    [InlineData("0.30000000000000004", "0.3")]
+    [InlineData("-2.5000000000000004", "-2.5")]
+    [InlineData("3.0000000000000004", "3")]
+    [InlineData("12.5", null)]            // already short
+    [InlineData("0,0", null)]             // a decimal comma is text to us
+    [InlineData("1.2345678 metres", null)]
+    [InlineData("v1.00000001", null)]
+    public void Csv_TidyNumber(string text, string? expected) => Assert.Equal(expected, NotionCsv.TidyNumber(text));
+
+    [Fact]
+    public void Csv_Clean_Relations_GivenAsFilePaths_LinkToImportedPages_OrKeepOnlyTheTitle()
+    {
+        var known = Guid.NewGuid();
+        Guid? Find(string id) => id == IdRow ? known : null;
+
+        // As a Notion export writes a "relation" column: names, each followed by the page's file (folders URL-encoded, underscores as they are)
+        var rows = NotionCsv.Clean(
+        [
+            ["Projeto", "Registo Horas"],
+            ["A", $"Março (Dash______board/Registo%20Horas/Mar%C3%A7o%20{IdRow}.md), Janeiro (Dash______board/Registo%20Horas/Janeiro%20{IdUnknown}.md)"],
+            ["B", $"Only (Pasta/Only {IdRow}.md)"],
+            ["C", "A note (see intro.md), with a path-like word"]
+        ], Find);
+
+        Assert.Equal($"{PageLinks.Markdown("Março", known)}, Janeiro", rows[1][1]); // the imported page is a link; the other is just its name
+        Assert.Equal(PageLinks.Markdown("Only", known), rows[2][1]);
+        Assert.Equal("A note (see intro.md), with a path-like word", rows[3][1]); // not a Notion file name: left alone
+        Assert.DoesNotContain("%", rows[1][1]);
+        Assert.DoesNotContain(".md", rows[1][1]);
+    }
+
+    [Theory]
+    [InlineData("Dash______board/Registo%20Horas/Mar%C3%A7o%2032555ce880e780d683afd3880f9a076a.md", "32555ce880e780d683afd3880f9a076a")]
+    [InlineData("Folder/Name 32555CE880E780D683AFD3880F9A076A.md", "32555ce880e780d683afd3880f9a076a")]
+    [InlineData("Folder/no id.md", null)]
+    [InlineData("32555ce880e780d683afd3880f9a076a.csv", null)]
+    public void NotionLinks_IdOfFile(string path, string? expected) => Assert.Equal(expected, NotionLinks.IdOfFile(path));
 
     [Fact]
     public void Csv_Clean_TrimsRelationsDatesAndCheckboxes()

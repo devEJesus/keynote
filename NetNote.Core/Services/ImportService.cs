@@ -104,6 +104,17 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
                 await ImportBlocksAsync(file, pageByFile, run, ct);
         }
 
+        // A page made to hold the import would be blank: say what came in
+        if (root is not null)
+        {
+            var pageCount = run.Files.Count(f => f.Kind == FileKind.Markdown);
+            var databaseCount = run.Files.Count(f => f.Kind == FileKind.Csv);
+            var summary = $"Imported {pageCount} {(pageCount == 1 ? "page" : "pages")}"
+                          + (databaseCount > 0 ? $" and {databaseCount} {(databaseCount == 1 ? "database" : "databases")}" : "")
+                          + ". Open them from the list on the left.";
+            await blocks.CreateAsync(root.Id, BlockType.Paragraph, summary, ct: ct);
+        }
+
         return root ?? created[0];
     }
 
@@ -124,7 +135,7 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
         var entries = new List<(Entry, string?)>();
         foreach (var entry in found)
         {
-            var own = subfolders.FirstOrDefault(d => string.Equals(Path.GetFileName(d), Stem(entry.Path), StringComparison.OrdinalIgnoreCase));
+            var own = OwnFolder(subfolders, Stem(entry.Path));
             if (own is not null)
                 subfolders.Remove(own);
             entries.Add((entry, own));
@@ -241,7 +252,10 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
     // The pages of a database's rows (the md files in its folder), by title; a title shared by two rows can't link
     private static Dictionary<string, Guid> RowPages(string csvPath, Run run)
     {
-        var ownFolder = Path.Combine(Path.GetDirectoryName(csvPath)!, Stem(csvPath));
+        var ownFolder = OwnFolder(Directory.GetDirectories(Path.GetDirectoryName(csvPath)!), Stem(csvPath));
+        if (ownFolder is null)
+            return [];
+
         return run.Files
             .Where(f => f.Kind == FileKind.Markdown && string.Equals(Path.GetDirectoryName(f.Path), ownFolder, StringComparison.OrdinalIgnoreCase))
             .GroupBy(f => f.Page.Title)
@@ -305,10 +319,28 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
         return File.Exists(all) ? all : File.Exists(key) ? key : null;
     }
 
-    private static bool HasRowPages(string key)
+    private static bool HasRowPages(string key) =>
+        OwnFolder(Directory.GetDirectories(Path.GetDirectoryName(key)!), Path.GetFileNameWithoutExtension(key)) is { } rows
+        && Directory.EnumerateFiles(rows, "*.md", SearchOption.AllDirectories).Any();
+
+    /// <summary>
+    /// The folder that holds the subpages of the page (or the row pages of the database) whose file is called <paramref name="stem"/>.
+    /// Notion names it like the file ("Projetos 3255….md" and "Projetos 3255…/"), but some exports leave the id off the folder
+    /// ("Projetos/"): then the folder with the same name without the id, when there is exactly one.
+    /// </summary>
+    private static string? OwnFolder(IEnumerable<string> folders, string stem)
     {
-        var rows = key[..^".csv".Length];
-        return Directory.Exists(rows) && Directory.EnumerateFiles(rows, "*.md", SearchOption.AllDirectories).Any();
+        var candidates = folders as IReadOnlyList<string> ?? folders.ToList();
+        var exact = candidates.FirstOrDefault(d => string.Equals(Path.GetFileName(d), stem, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+            return exact;
+
+        var name = CleanName(stem);
+        if (name == stem)
+            return null; // no id to leave off
+
+        var same = candidates.Where(d => string.Equals(CleanName(Path.GetFileName(d)), name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return same.Count == 1 ? same[0] : null;
     }
 
     // ---------- Names, files ----------

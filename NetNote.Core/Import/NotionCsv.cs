@@ -5,8 +5,8 @@ namespace NetNote.Core.Import;
 
 /// <summary>
 /// Tidies the cells of a Notion database export so they read well in a table:
-/// whitespace trimmed; relations ("Química Geral I (https://www.notion.so/…)") become the page's name, a link to
-/// the page when it was imported; dates become ISO dates; checkbox columns ("Yes"/"No") become TRUE/FALSE.
+/// whitespace trimmed; relations ("Química Geral I (https://www.notion.so/…)", or "Março (Pasta/Março 0123….md)") become the page's
+/// name, a link to the page when it was imported; dates become ISO dates; checkbox columns ("Yes"/"No") become TRUE/FALSE.
 /// </summary>
 public static partial class NotionCsv
 {
@@ -37,8 +37,27 @@ public static partial class NotionCsv
         if (text.Length == 0)
             return text;
 
-        return NotionDates.TryConvert(text, out var date) ? date : Relations(text, pageFor);
+        if (NotionDates.TryConvert(text, out var date))
+            return date;
+
+        return TidyNumber(text) ?? Relations(text, pageFor);
     }
+
+    /// <summary>
+    /// A number with float noise ("14.850000000000001", "0.30000000000000004") as its 6-digit value ("14.85", "0.3"); null for
+    /// anything else, and for numbers that are already short.
+    /// </summary>
+    public static string? TidyNumber(string text)
+    {
+        if (!Noise().IsMatch(text) || !double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value))
+            return null;
+
+        return Math.Round(value, 6).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // A decimal number with seven or more digits after the point
+    [GeneratedRegex(@"^-?\d+\.\d{7,}$")]
+    private static partial Regex Noise();
 
     /// <summary>"Quiz 1 (url), Final exam (url)": the names, as links when the pages were imported.</summary>
     private static string Relations(string text, Func<string, Guid?> pageFor)
@@ -58,7 +77,9 @@ public static partial class NotionCsv
             title = title.Trim();
             start = match.Index + match.Length;
 
-            var page = NotionLinks.IdOf(match.Groups["url"].Value) is { } id ? pageFor(id) : null;
+            var url = match.Groups["url"].Value;
+            var id = url.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? NotionLinks.IdOf(url) : NotionLinks.IdOfFile(url);
+            var page = id is not null ? pageFor(id) : null;
             items.Add(page is { } linked && title.Length > 0 ? PageLinks.Markdown(title, linked) : title);
         }
 
@@ -69,7 +90,11 @@ public static partial class NotionCsv
         return string.Join(", ", items.Where(i => i.Length > 0));
     }
 
-    // " (https://www.notion.so/…)" after a page's name
-    [GeneratedRegex(@" \((?<url>https?://(?:[\w-]+\.)?(?:notion\.so|notion\.com|notion\.site)/[^)\s]*)\)", RegexOptions.IgnoreCase)]
+    // " (https://www.notion.so/…)" after a page's name; or, in the exports that use file names, " (Folder/Name 0123…cdef.md)"
+    [GeneratedRegex(
+        @" \((?<url>https?://(?:[\w-]+\.)?(?:notion\.so|notion\.com|notion\.site)/[^)\s]*|[^()
+
+]*[0-9a-f]{32}\.md)\)",
+        RegexOptions.IgnoreCase)]
     private static partial Regex NotionRelation();
 }
