@@ -183,6 +183,37 @@ public class PerfTests
             Assert.True(_times[what] <= limit, $"{what}: {_times[what]:F0} ms, over the {limit} ms budget");
     }
 
+    // A page like one imported from Notion: several tables (a database each), not thousands of lines. Every cell used to be created
+    // at once, visible or not: a 70 x 5 table took seconds and froze the window
+    [AvaloniaFact]
+    public async Task OpenATableHeavyPage()
+    {
+        if (!Enabled)
+            return;
+
+        await using var app = await AppUnderTest.StartAsync();
+        var editor = await app.NewPageAsync();
+        var words = new[] { "Open", "Done", "Waiting", "Late" };
+        for (var t = 0; t < 4; t++)
+        {
+            var table = await app.Db.Blocks.CreateAsync(editor.Page.Id, NetNote.Core.Enums.BlockType.Table);
+            var rows = new List<string[]> { new[] { "Name", "Qty", "Status", "Due", "Done", "Notes", "Owner", "Ref", "Place", "Extra" } };
+            for (var r = 1; r < 60; r++)
+                rows.Add([$"Item {r}", $"{r * 3}", words[r % 4], $"2027-0{1 + r % 9}-1{r % 9}", r % 2 == 0 ? "TRUE" : "FALSE", "a short note", $"Person {r % 7}", $"R-{r}", "Lisbon", ""]);
+            await app.Db.Blocks.UpdateTableAsync(table.Id, rows.ToArray());
+        }
+        var other = await app.NewPageAsync(); // somewhere else first, so opening the big page is a real page switch
+        await app.SettleAsync();
+
+        var watch = Stopwatch.StartNew();
+        await app.Main.Sidebar.RevealAsync(editor.Page.Id);
+        await app.WaitFastAsync(() => app.Main.Editor is { LoadCommand.IsRunning: false } e && e.Page.Id == editor.Page.Id && e.Blocks.Count == 4);
+        await app.SettleAsync();
+        Report("open a page with four 60 x 10 tables", watch.Elapsed);
+        Assert.NotNull(other);
+        Assert.True(watch.Elapsed.TotalMilliseconds <= 2000, $"{watch.Elapsed.TotalMilliseconds:F0} ms, over the 2000 ms budget");
+    }
+
     // Straight SQL in one transaction: seeding through the services would take minutes, and isn't what's measured
     private static async Task<Guid> SeedAsync(AppUnderTest app)
     {

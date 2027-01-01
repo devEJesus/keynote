@@ -62,7 +62,7 @@ public partial class TableCellViewModel : ViewModelBase
     private readonly bool _initialized;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFormula), nameof(IsFormatted))]
+    [NotifyPropertyChangedFor(nameof(IsFormula), nameof(IsFormatted), nameof(OverlayPart))]
     public partial string Text { get; set; }
 
     /// <summary>Text with a link or formatting (not a formula): shown formatted while the cell isn't edited.</summary>
@@ -74,7 +74,7 @@ public partial class TableCellViewModel : ViewModelBase
     /// <summary>What the cell shows when not edited: a formula's result or error, otherwise its text.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsError), nameof(IsTagCell), nameof(Tone), nameof(IsDateCell), nameof(DateLabel),
-        nameof(IsCheckCell), nameof(IsChecked), nameof(CanToggle), nameof(ShowsLook))]
+        nameof(IsCheckCell), nameof(IsChecked), nameof(CanToggle), nameof(ShowsLook), nameof(OverlayPart))]
     public partial string Display { get; set; } = "";
 
     // ---------- How the cell looks: the kind of its column (see ColumnKinds) decides ----------
@@ -82,7 +82,7 @@ public partial class TableCellViewModel : ViewModelBase
     /// <summary>What the cell's column holds; set by the table whenever it works out its cells.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTagCell), nameof(IsDateCell), nameof(IsCheckCell), nameof(CanToggle), nameof(ShowsLook),
-        nameof(IsRightAligned), nameof(TypeGlyph), nameof(HasTypeGlyph))]
+        nameof(IsRightAligned), nameof(TypeGlyph), nameof(HasTypeGlyph), nameof(OverlayPart))]
     public partial ColumnKind Kind { get; set; }
 
     /// <summary>A word in a column of repeating words: shown as a coloured tag.</summary>
@@ -121,6 +121,16 @@ public partial class TableCellViewModel : ViewModelBase
 
     public bool HasTypeGlyph => TypeGlyph.Length > 0;
 
+    /// <summary>
+    /// What is drawn over the cell's text (formatted text, a formula's result, a tag, a date, a checkbox, a header's icon): the cell
+    /// itself when it has any of those, otherwise null. The view creates those controls only for cells that have something to show,
+    /// so a plain text cell stays light (a table has hundreds).
+    /// </summary>
+    public TableCellViewModel? OverlayPart => IsFormatted || IsFormula || ShowsLook || CanToggle || HasTypeGlyph ? this : null;
+
+    /// <summary>The "[[" page menu of the cell while it is open: its controls exist only then.</summary>
+    public TableCellViewModel? LinkMenuPart => IsLinkMenuOpen ? this : null;
+
     [RelayCommand]
     private void ToggleCheck()
     {
@@ -133,7 +143,7 @@ public partial class TableCellViewModel : ViewModelBase
     /// <summary>True for cells in the first row; the view shows them bold.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTagCell), nameof(IsDateCell), nameof(IsCheckCell), nameof(CanToggle), nameof(ShowsLook),
-        nameof(TypeGlyph), nameof(HasTypeGlyph))]
+        nameof(TypeGlyph), nameof(HasTypeGlyph), nameof(OverlayPart))]
     public partial bool IsHeader { get; set; }
 
     /// <summary>The cell's name in formulas ("C2").</summary>
@@ -187,7 +197,9 @@ public partial class TableCellViewModel : ViewModelBase
 
     public ObservableCollection<LinkItemViewModel> LinkItems { get; } = [];
 
-    [ObservableProperty] public partial bool IsLinkMenuOpen { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LinkMenuPart))]
+    public partial bool IsLinkMenuOpen { get; set; }
 
     /// <summary>Set to put the caret at this position after a link was inserted (see FocusRequest).</summary>
     private int _linkStart = -1;

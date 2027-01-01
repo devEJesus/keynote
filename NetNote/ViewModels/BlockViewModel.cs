@@ -1347,8 +1347,11 @@ public partial class BlockViewModel : ViewModelBase, IBlockKeyHandler, ILinkHand
                 target = (row + 1, 0);
             else
             {
-                // Tab in the last cell: a new row, like a spreadsheet
+                // Tab in the last cell: a new row, like a spreadsheet. The cursor goes to its first cell: only that request may be
+                // left (InsertTableRow asked for the cell in this column too, and the new row's cells are created together, later)
                 InsertTableRow(cell, offset: 1);
+                foreach (var created in TableRows[^1].Cells)
+                    created.FocusCaret = null;
                 TableRows[^1].Cells[0].FocusCaret = 0;
                 return true;
             }

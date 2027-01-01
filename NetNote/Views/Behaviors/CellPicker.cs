@@ -109,7 +109,8 @@ public static class CellPicker
     {
         if (sender is not TextBox { DataContext: TableCellViewModel { IsFormatted: true } cell, IsFocused: false } box
             || box.Parent is not Panel panel
-            || panel.Children.OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("cellFormatted")) is not { IsVisible: true } shown
+            // The formatted text is in the cell's overlay (only cells that have one): inside a ContentControl next to the TextBox
+            || panel.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Classes.Contains("cellFormatted")) is not { IsVisible: true } shown
             || !e.GetCurrentPoint(box).Properties.IsLeftButtonPressed)
             return false;
 

@@ -25,8 +25,46 @@ namespace NetNote.Views.Controls;
 /// </summary>
 public sealed class MeasuredStackPanel : VirtualizingPanel
 {
-    // Height used for an item until it has been measured once (about one line of text)
-    private const double EstimatedHeight = 34;
+    /// <summary>Height used for an item until it has been measured once (about one line of text).</summary>
+    public static readonly StyledProperty<double> EstimatedRowHeightProperty =
+        AvaloniaProperty.Register<MeasuredStackPanel, double>(nameof(EstimatedRowHeight), 34);
+
+    public double EstimatedRowHeight
+    {
+        get => GetValue(EstimatedRowHeightProperty);
+        set => SetValue(EstimatedRowHeightProperty, value);
+    }
+
+    /// <summary>
+    /// Keeps the first item's row always created, wherever the page is scrolled: a table's header row stays in view while the rows
+    /// below it scroll (see StickyRow), so it must exist even when its place is far above the screen.
+    /// </summary>
+    public static readonly StyledProperty<bool> PinFirstProperty =
+        AvaloniaProperty.Register<MeasuredStackPanel, bool>(nameof(PinFirst));
+
+    public bool PinFirst
+    {
+        get => GetValue(PinFirstProperty);
+        set => SetValue(PinFirstProperty, value);
+    }
+
+    /// <summary>
+    /// How much is created before the panel knows what part of it is on screen (the first layout): a screenful is plenty for a page; a
+    /// table, which sits inside the page, needs less.
+    /// </summary>
+    public static readonly StyledProperty<double> FirstPassHeightProperty =
+        AvaloniaProperty.Register<MeasuredStackPanel, double>(nameof(FirstPassHeight), 1200);
+
+    public double FirstPassHeight
+    {
+        get => GetValue(FirstPassHeightProperty);
+        set => SetValue(FirstPassHeightProperty, value);
+    }
+
+    static MeasuredStackPanel()
+    {
+        AffectsMeasure<MeasuredStackPanel>(EstimatedRowHeightProperty, PinFirstProperty, FirstPassHeightProperty);
+    }
 
     private readonly Dictionary<object, double> _heights = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, Control> _realized = [];                    // index -> row
@@ -76,33 +114,42 @@ public sealed class MeasuredStackPanel : VirtualizingPanel
         // or arrow keys, find rows ready). Before the viewport is known, the first screenful.
         var buffer = Math.Max(_viewport.Height / 2, 300);
         var top = _viewport.Height > 0 ? _viewport.Top - buffer : 0;
-        var bottom = _viewport.Height > 0 ? _viewport.Bottom + buffer : 1200;
+        var bottom = _viewport.Height > 0 ? _viewport.Bottom + buffer : FirstPassHeight;
         var (first, last) = Range(items.Count, top, bottom);
 
         // Recycle rows that went out of range, except the one being typed in
         foreach (var (index, row) in _realized.ToList())
         {
-            var keep = (index >= first && index <= last) || index == _scrollIntoViewIndex || row.IsKeyboardFocusWithin;
+            var keep = (index >= first && index <= last) || index == _scrollIntoViewIndex || row.IsKeyboardFocusWithin
+                       || (PinFirst && index == 0);
             if (!keep)
                 Recycle(index, row);
         }
 
-        for (var i = first; i <= last; i++)
+        // Create and measure the rows one at a time from the top of the range, and stop when they fill it. The tops of items never
+        // measured are only estimates: a table block is a thousand pixels, not the 34 the estimate says, and creating every row that
+        // an estimate calls "on screen" would create far too many (all of them, for a page of big tables) before any is measured
+        var changed = false;
+        for (var i = first; i < items.Count && _tops[i] <= bottom; i++)
+        {
             Realize(i, items[i]);
+            if (_realized.TryGetValue(i, out var created) && MeasureRow(i, created, items, width))
+            {
+                changed = true;
+                ComputeTops(items); // the rows below it move: whether the next one is still on screen depends on it
+            }
+        }
+
+        if (PinFirst && items.Count > 0)
+            Realize(0, items[0]);
         if (_scrollIntoViewIndex is { } target && target < items.Count)
             Realize(target, items[target]);
 
-        // Measure the rows; heights that changed move the rows below them
-        var changed = false;
+        // The rows not measured yet (the pinned one, the one being typed in, the scroll target); heights that changed move the rows below
         foreach (var (index, row) in _realized)
         {
-            row.Measure(new Size(width, double.PositiveInfinity));
-            var height = row.DesiredSize.Height;
-            if (items[index] is { } item && (!_heights.TryGetValue(item, out var old) || Math.Abs(old - height) > 0.1))
-            {
-                _heights[item] = height;
+            if (MeasureRow(index, row, items, width))
                 changed = true;
-            }
         }
 
         if (changed)
@@ -130,6 +177,18 @@ public sealed class MeasuredStackPanel : VirtualizingPanel
         return finalSize;
     }
 
+    // Measures a row and remembers its height; true when the height is not what was remembered
+    private bool MeasureRow(int index, Control row, IReadOnlyList<object?> items, double width)
+    {
+        row.Measure(new Size(width, double.PositiveInfinity));
+        var height = row.DesiredSize.Height;
+        if (items[index] is not { } item || (_heights.TryGetValue(item, out var old) && Math.Abs(old - height) <= 0.1))
+            return false;
+
+        _heights[item] = height;
+        return true;
+    }
+
     private void ComputeTops(IReadOnlyList<object?> items)
     {
         if (_tops.Length != items.Count)
@@ -144,7 +203,7 @@ public sealed class MeasuredStackPanel : VirtualizingPanel
     }
 
     private double HeightOf(object? item) =>
-        item is not null && _heights.TryGetValue(item, out var height) ? height : EstimatedHeight;
+        item is not null && _heights.TryGetValue(item, out var height) ? height : EstimatedRowHeight;
 
     // The items overlapping [top, bottom): binary search on the tops
     private (int First, int Last) Range(int count, double top, double bottom)

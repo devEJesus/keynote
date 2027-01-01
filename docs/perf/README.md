@@ -43,3 +43,15 @@ managed heap are `NETNOTE_PERF=1 dotnet test NetNote.UiTests -c Release --filter
 What changed: the window is drawn by the processor ("Light" graphics, Settings > Performance) instead of the graphics card's
 drivers; a page that is left is freed (the block list kept every block of every page opened); the debug symbols are left out of the
 release.
+
+## Big tables (a Notion import)
+
+A page made of several database tables (four 60 x 10 tables, like an imported Notion database) used to take **12.9 s** to open,
+because every cell of every table was created at once, and a cell's text box alone costs 1-2 ms. Now a table creates only the
+rows near the screen (the header row always stays), a cell's menu, `[[` popup and tag/date/checkbox overlays are built only when a
+cell needs them, and cells use a minimal text box template: about **1 s** (0.7 s on a quiet machine), measured by
+`PerfTests.OpenATableHeavyPage` (headless, Release; it has a 2 s budget). On a real Notion export, the slowest pages went from
+4-5 s to under 1 s.
+
+Measuring tip: this machine's timings move by 30% with whatever else is running, so compare variants by running each several times,
+alternately, and taking the best.
