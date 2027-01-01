@@ -209,7 +209,7 @@ public sealed partial class ImportService(PageService pages, BlockService blocks
         if (run.Notion)
         {
             if (file.TitleFromHeading)
-                parsed = NotionProperties.Lift(parsed);
+                parsed = NotionProperties.Lift(parsed, run.PageWithNotionId);
             parsed = await EmbedDatabasesAsync(parsed, folder, run, ct);
         }
 

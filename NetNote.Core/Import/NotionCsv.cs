@@ -75,7 +75,7 @@ public static partial class NotionCsv
     private static partial Regex Noise();
 
     /// <summary>"Quiz 1 (url), Final exam (url)": the names, as links when the pages were imported.</summary>
-    private static string Relations(string text, Func<string, Guid?> pageFor)
+    public static string Relations(string text, Func<string, Guid?> pageFor)
     {
         var matches = NotionRelation().Matches(text);
         if (matches.Count == 0)

@@ -12,7 +12,8 @@ namespace NetNote.Core.Import;
 public static partial class NotionProperties
 {
     /// <summary>The blocks of a page (its title heading already removed), with the properties at the top made into their block.</summary>
-    public static List<ParsedBlock> Lift(List<ParsedBlock> blocks)
+    /// <param name="pageFor">The imported page with a Notion id, for a property that names pages (a relation): it becomes a link to them.</param>
+    public static List<ParsedBlock> Lift(List<ParsedBlock> blocks, Func<string, Guid?>? pageFor = null)
     {
         if (blocks.Count == 0 || blocks[0] is not { Type: BlockType.Paragraph } first)
             return blocks;
@@ -27,6 +28,8 @@ public static partial class NotionProperties
         {
             var name = match.Groups["name"].Value.Trim();
             var value = match.Groups["value"].Value.Trim();
+            if (pageFor is not null)
+                value = NotionCsv.Relations(value, pageFor);
             result.Add(value is "Yes" or "No"
                 ? new ParsedBlock(BlockType.Todo, name, new BlockProps { Checked = value == "Yes" }, first.Depth)
                 : new ParsedBlock(BlockType.Paragraph, $"**{name}:** {value}", BlockProps.Empty, first.Depth));

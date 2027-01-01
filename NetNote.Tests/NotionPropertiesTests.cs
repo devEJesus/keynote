@@ -79,4 +79,18 @@ public class NotionPropertiesTests
     [InlineData("Projetos/Layout 32555ce880e78088bce5fcb219336ff7.md", "32555ce880e78088bce5fcb219336ff7")]
     [InlineData("Projetos/no id.csv", null)]
     public void NotionLinks_IdOfRelationPath(string path, string? expected) => Assert.Equal(expected, NotionLinks.IdOfRelationPath(path));
+
+    [Fact]
+    public void Lift_APropertyThatNamesAPage_IsALinkToIt_OrJustItsName()
+    {
+        const string id = "42155ce880e780d3b344ff4b94051cc0";
+        var known = Guid.NewGuid();
+        var text = $"Projeto: Mundial 2027 (../Projetos/Mundial%202027%20{id}.md)";
+
+        var linked = NotionProperties.Lift([Para(text)], i => i == id ? known : null);
+        var unknown = NotionProperties.Lift([Para(text)], _ => null);
+
+        Assert.Equal($"**Projeto:** {PageLinks.Markdown("Mundial 2027", known)}", linked[0].Content);
+        Assert.Equal("**Projeto:** Mundial 2027", unknown[0].Content);
+    }
 }
