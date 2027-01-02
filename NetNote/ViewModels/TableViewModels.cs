@@ -134,6 +134,10 @@ public partial class TableCellViewModel : ViewModelBase
     private CellPlain? _plain;
     private CellEditor? _editor;
     private CellOverlay? _overlay;
+    private CellFormatted? _formatted;
+    private CellLook? _look;
+    private CellCheck? _check;
+    private CellHeaderGlyph? _header;
 
     /// <summary>
     /// What the view builds the cell from, by its kind: plain text (nearly every cell), a text box while the cell is edited, or the
@@ -143,6 +147,10 @@ public partial class TableCellViewModel : ViewModelBase
     /// </summary>
     public CellPresentation Presentation =>
         IsEditing ? _editor ??= new CellEditor(this)
+        : IsFormatted && !ShowsLook && !HasTypeGlyph ? _formatted ??= new CellFormatted(this)
+        : ShowsLook && !IsFormatted && !IsFormula && !CanToggle && !HasTypeGlyph ? _look ??= new CellLook(this)
+        : CanToggle && !IsFormatted && !HasTypeGlyph ? _check ??= new CellCheck(this)
+        : HasTypeGlyph && !IsFormatted && !IsFormula && !ShowsLook ? _header ??= new CellHeaderGlyph(this)
         : IsFormatted || IsFormula || ShowsLook || CanToggle || HasTypeGlyph ? _overlay ??= new CellOverlay(this)
         : _plain ??= new CellPlain(this);
 
@@ -387,3 +395,15 @@ public sealed class CellEditor(TableCellViewModel cell) : CellPresentation(cell)
 
 /// <summary>The cell shows something over (or instead of) its text.</summary>
 public sealed class CellOverlay(TableCellViewModel cell) : CellPresentation(cell);
+
+/// <summary>The cell shows formatted text or links, and nothing else.</summary>
+public sealed class CellFormatted(TableCellViewModel cell) : CellPresentation(cell);
+
+/// <summary>The cell shows a tag, a date or a check mark, and nothing else.</summary>
+public sealed class CellLook(TableCellViewModel cell) : CellPresentation(cell);
+
+/// <summary>The cell holds a checkbox you can click.</summary>
+public sealed class CellCheck(TableCellViewModel cell) : CellPresentation(cell);
+
+/// <summary>A header cell: its text, and the icon of what its column holds.</summary>
+public sealed class CellHeaderGlyph(TableCellViewModel cell) : CellPresentation(cell);

@@ -174,7 +174,7 @@ public class TableVirtualizationTests
 
         var plain = table.TableRows[1].Cells[0];
         Assert.IsType<CellPlain>(plain.Presentation);
-        Assert.IsType<CellOverlay>(table.TableRows[1].Cells[2].Presentation);
+        Assert.IsType<CellCheck>(table.TableRows[1].Cells[2].Presentation);
         Assert.DoesNotContain(app.Window.GetVisualDescendants().OfType<TextBox>(), t => t.Classes.Contains("cell")); // nobody is editing
         Assert.Single(app.CellBorder(plain).GetVisualDescendants().OfType<TextBlock>());                              // a plain cell: one text block
 

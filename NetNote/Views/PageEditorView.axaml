@@ -726,6 +726,38 @@
             </Panel>
         </DataTemplate>
 
+        <!-- The common cases of a cell with something over its text, each with only the controls it needs -->
+        <DataTemplate DataType="vm:CellFormatted">
+            <TextBlock DataContext="{Binding Cell}" Classes="cellFormatted" Classes.right="{Binding IsRightAligned}"
+                       Classes.header="{Binding IsHeader}" IsHitTestVisible="False"
+                       behaviors:InlineMarkdownText.Source="{Binding Text}" />
+        </DataTemplate>
+        <DataTemplate DataType="vm:CellLook">
+            <Panel DataContext="{Binding Cell}" IsHitTestVisible="False">
+                <Border Classes="tag toned" behaviors:Tone.Name="{Binding Tone}" Margin="8,5,8,0" VerticalAlignment="Top" IsVisible="{Binding IsTagCell}">
+                    <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                </Border>
+                <Border Classes="tag toned tone-gray" Margin="6,5,6,0" Padding="6,1" VerticalAlignment="Top" IsVisible="{Binding IsDateCell}">
+                    <TextBlock Text="{Binding DateLabel}" TextTrimming="CharacterEllipsis" FontSize="12" />
+                </Border>
+                <TextBlock Classes="icon checkLook" Text="&#xE73E;" IsVisible="{Binding IsChecked}" />
+            </Panel>
+        </DataTemplate>
+        <DataTemplate DataType="vm:CellCheck">
+            <Panel DataContext="{Binding Cell}">
+                <TextBlock Classes="icon checkLook" Text="&#xE73E;" IsVisible="{Binding IsChecked}" IsHitTestVisible="False" />
+                <CheckBox Classes="cellCheck" IsChecked="{Binding IsChecked, Mode=OneWay}" Command="{Binding ToggleCheckCommand}"
+                          ToolTip.Tip="Click to check or uncheck" />
+            </Panel>
+        </DataTemplate>
+        <DataTemplate DataType="vm:CellHeaderGlyph">
+            <Panel DataContext="{Binding Cell}">
+                <TextBlock Classes="cellText" Classes.right="{Binding IsRightAligned}" Classes.header="{Binding IsHeader}"
+                           Classes.glyph="{Binding HasTypeGlyph}" Text="{Binding Text}" IsHitTestVisible="False" />
+                <TextBlock Classes="icon headerGlyph" Text="{Binding TypeGlyph}" IsHitTestVisible="False" />
+            </Panel>
+        </DataTemplate>
+
         <!-- A table cell with something over its text: formatted text or a link, a formula's result, a tag, a date, a checkbox, a header's icon.
              Only what the cell has is shown; clicks go through to the cell, a checkbox aside -->
         <DataTemplate DataType="vm:CellOverlay">
