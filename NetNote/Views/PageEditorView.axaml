@@ -1644,18 +1644,29 @@
                 </StackPanel>
             </Button>
 
-            <!-- Backlinks: pages that link here -->
-            <StackPanel IsVisible="{Binding HasBacklinks}" Margin="2,24,0,0" Spacing="2">
-                <TextBlock Text="Linked from" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                <ItemsControl ItemsSource="{Binding Backlinks}">
+            <!-- Backlinks: pages that link here; closed until asked, and small chips when open -->
+            <StackPanel IsVisible="{Binding HasBacklinks}" Margin="2,24,0,0" Spacing="6">
+                <Button Classes="headerAction" Command="{Binding ToggleBacklinksCommand}" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="icon" FontSize="10" Text="&#xE76C;" IsVisible="{Binding !IsBacklinksOpen}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Classes="icon" FontSize="10" Text="&#xE70D;" IsVisible="{Binding IsBacklinksOpen}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{Binding BacklinksLabel}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Button>
+                <ItemsControl ItemsSource="{Binding Backlinks}" IsVisible="{Binding IsBacklinksOpen}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:BacklinkViewModel">
-                            <Button Classes="headerAction" Command="{Binding OpenCommand}">
+                            <Button Classes="headerAction" Command="{Binding OpenCommand}" Margin="0,0,4,4">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="{Binding Icon}" IsVisible="{Binding HasIcon}" />
-                                    <TextBlock Text="{Binding Title}"
-                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Title}" />
                                 </StackPanel>
                             </Button>
                         </DataTemplate>

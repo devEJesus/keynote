@@ -540,6 +540,8 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
         foreach (var linking in backlinks)
             Backlinks.Add(new BacklinkViewModel(linking, this));
         HasBacklinks = Backlinks.Count > 0;
+        BacklinksLabel = $"Linked from {Backlinks.Count} page{(Backlinks.Count == 1 ? "" : "s")}";
+        IsBacklinksOpen = false; // a page linked from many others (a project) doesn't end in a long list
     }
 
     // ---------- Page history ----------
@@ -587,6 +589,14 @@ public partial class PageEditorViewModel : ViewModelBase, IBlockDropHandler, IBl
     public ObservableCollection<BacklinkViewModel> Backlinks { get; } = [];
 
     [ObservableProperty] public partial bool HasBacklinks { get; private set; }
+
+    /// <summary>"Linked from 3 pages": the list below it opens on a click.</summary>
+    [ObservableProperty] public partial string BacklinksLabel { get; private set; } = "";
+
+    [ObservableProperty] public partial bool IsBacklinksOpen { get; set; }
+
+    [RelayCommand]
+    private void ToggleBacklinks() => IsBacklinksOpen = !IsBacklinksOpen;
 
     /// <summary>Shows another page (a link was clicked).</summary>
     internal Task OpenPageAsync(Guid pageId) => _openPage(pageId);
